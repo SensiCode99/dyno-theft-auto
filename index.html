@@ -34,15 +34,23 @@
     font-size:clamp(17px,4vw,27px); font-weight:900; letter-spacing:1px; white-space:nowrap;
     color:#fff; text-shadow:0 0 14px rgba(247,209,84,.9), 0 2px 6px rgba(0,0,0,.7);
     opacity:0; transition:opacity .3s; pointer-events:none; }
-  #busted { position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+  #busted { position:absolute; inset:0; display:flex; flex-direction:column; gap:12px;
+    align-items:center; justify-content:center;
     background:rgba(160,10,20,.38); opacity:0; transition:opacity .3s; pointer-events:none; z-index:6; }
   #busted span { font-size:clamp(44px,11vw,96px); font-weight:900; letter-spacing:4px;
     color:#fff; text-shadow:0 0 30px rgba(255,40,40,.95), 0 4px 10px rgba(0,0,0,.8);
     transform:rotate(-4deg); }
-  #muteBtn { position:absolute; top:8px; right:10px; z-index:8; width:44px; height:44px;
-    border-radius:50%; border:1px solid rgba(255,255,255,.5); background:rgba(16,20,28,.55);
-    color:#fff; font-size:20px; cursor:pointer; display:flex; align-items:center; justify-content:center;
+  #bustedSub { font-size:clamp(16px,3.6vw,27px); font-weight:800; letter-spacing:1px;
+    color:#ffe9a3; text-shadow:0 2px 8px rgba(0,0,0,.85); text-align:center; padding:0 16px; }
+  #muteBtn { position:absolute; top:8px; right:10px; z-index:8; width:auto; height:40px;
+    padding:0 15px; border-radius:20px; border:1px solid rgba(255,255,255,.5);
+    background:rgba(16,20,28,.55);
+    color:#fff; font-size:13px; font-weight:800; letter-spacing:.5px; cursor:pointer;
+    display:flex; align-items:center; justify-content:center;
     pointer-events:auto; }
+  #musicBtnStart { margin-top:12px; font-size:14px; font-weight:800; letter-spacing:1px;
+    color:#fff; background:rgba(16,20,28,.6); border:1px solid rgba(255,255,255,.55);
+    border-radius:20px; padding:9px 22px; cursor:pointer; }
   /* ---------- touch controls ---------- */
   #joyZone { position:absolute; left:0; bottom:0; width:52%; height:62%; z-index:6; display:none; }
   #joyBase { position:absolute; z-index:6; width:110px; height:110px; border-radius:50%;
@@ -107,8 +115,8 @@
   <div id="prompt"></div>
   <div id="toast"></div>
 </div>
-<div id="busted"><span>🚨 BUSTED!</span></div>
-<button id="muteBtn" title="Mute (M)">🔊</button>
+<div id="busted"><span id="bustedTitle">🚨 BUSTED!</span><div id="bustedSub"></div></div>
+<button id="muteBtn" title="Music / sound on-off (M)">🎵 MUSIC: ON</button>
 
 <div id="joyZone"></div>
 <div id="joyBase"></div>
@@ -129,11 +137,12 @@
   <p id="pitch">Everybody in Dyno City is a dinosaur. Jack a ride, floor it, flop some pedestrians (they're fine), chomp a few (they respawn), and outrun the dino cops. No guns here — only teeth. 🦖🚗</p>
   <div id="controls">
     <div class="ctl"><b>🚶 On foot</b><br>WASD / Arrows — walk · Shift — hustle<br><b>E</b> — hop into a car · <b>SPACE</b> — CHOMP! 🦖</div>
-    <div class="ctl"><b>🚗 Driving</b><br>W / S — gas / brake &amp; reverse · A / D — steer<br><b>E</b> — get out · <b>M</b> — mute</div>
+    <div class="ctl"><b>🚗 Driving</b><br>W / S — gas / brake &amp; reverse · A / D — steer<br><b>E</b> — get out · <b>M</b> — music / sound on-off</div>
     <div class="ctl"><b>📱 Mobile</b><br>Left thumb — joystick · DRIVE / EXIT button<br>🦖 BITE button — snack on pedestrians<br>Driving: ◀ ▶ steer + GAS / BRAKE pedals</div>
-    <div class="ctl"><b>⭐ Wanted</b><br>Bumps, chomps &amp; knocked lights raise your stars.<br>2+ stars = dino cops. Don't get caught stopped!</div>
+    <div class="ctl"><b>⭐ Wanted</b><br>Bumps, chomps &amp; knocked lights raise your stars.<br>2+ stars = dino cops, 3+ = backup joins. Get caught<br>stopped and you're BUSTED — run over, CHAOS resets!</div>
   </div>
   <button id="startBtn">▶ START</button>
+  <button id="musicBtnStart">🎵 MUSIC: ON</button>
   <div id="loadNote"></div>
   <div id="credit">A SENSICODE99 ORIGINAL · V1 — FREE ROAM · DINOS HARMED ONLY COMEDICALLY, THEY RESPAWN</div>
 </div>
@@ -53344,15 +53353,28 @@ const AU = (function () {
       step++;
     }
   }
-  /* --- siren (two-tone, only while the cop is on you) --- */
-  let sirenOsc = null, sirenGain = null, sirenTimer = null, sirenHi = false;
+  /* --- siren (two-tone, POSITIONAL: loud + panned by where the cop
+         actually is, fades to silent by SIREN_RANGE units away) --- */
+  let sirenOsc = null, sirenGain = null, sirenPan = null, sirenTimer = null, sirenHi = false;
+  let sirenCurGain = 0, sirenCurPan = 0;
+  const SIREN_RANGE = 60, SIREN_PEAK = 0.055;
+  function sirenLevelFor(dist) {
+    if (!(dist >= 0) || dist >= SIREN_RANGE) return 0;
+    const t = 1 - dist / SIREN_RANGE;
+    return SIREN_PEAK * Math.pow(t, 1.6);
+  }
   function siren(on) {
     if (!ensureCtx()) return;
     try {
       if (on && !sirenOsc) {
         sirenOsc = ctx.createOscillator(); sirenOsc.type = 'triangle'; sirenOsc.frequency.value = 660;
-        sirenGain = ctx.createGain(); sirenGain.gain.value = 0.035;
-        sirenOsc.connect(sirenGain); sirenGain.connect(sfxBus); sirenOsc.start();
+        sirenGain = ctx.createGain(); sirenGain.gain.value = 0;
+        sirenPan = (ctx.createStereoPanner ? ctx.createStereoPanner() : null);
+        sirenOsc.connect(sirenGain);
+        if (sirenPan) { sirenGain.connect(sirenPan); sirenPan.connect(sfxBus); }
+        else sirenGain.connect(sfxBus);
+        sirenOsc.start();
+        sirenCurGain = 0; sirenCurPan = 0;
         sirenTimer = setInterval(() => {
           if (!sirenOsc) return;
           sirenHi = !sirenHi;
@@ -53361,9 +53383,19 @@ const AU = (function () {
       } else if (!on && sirenOsc) {
         clearInterval(sirenTimer); sirenTimer = null;
         try { sirenOsc.stop(); } catch (e) {}
-        sirenOsc = null; sirenGain = null;
+        sirenOsc = null; sirenGain = null; sirenPan = null;
+        sirenCurGain = 0; sirenCurPan = 0;
       }
     } catch (e) { sirenOsc = null; }
+  }
+  function updateSiren(dist, pan) {
+    sirenCurGain = sirenLevelFor(dist);
+    sirenCurPan = clamp(pan || 0, -1, 1);
+    if (!sirenOsc || !ctx) return;
+    try {
+      sirenGain.gain.setTargetAtTime(sirenCurGain, ctx.currentTime, 0.08);
+      if (sirenPan) sirenPan.pan.setTargetAtTime(sirenCurPan, ctx.currentTime, 0.08);
+    } catch (e) {}
   }
   function sfxTone(f0, f1, dur, type, gain) {
     if (!ensureCtx()) return;
@@ -53422,6 +53454,11 @@ const AU = (function () {
     tick() { sfxTone(1250, 1250, 0.05, 'square', 0.05); },
     busted() { sfxTone(392, 392, 0.16, 'square', 0.12); setTimeout(() => sfxTone(311, 311, 0.16, 'square', 0.12), 170); setTimeout(() => sfxTone(233, 220, 0.34, 'square', 0.12), 340); },
     siren,
+    updateSiren,
+    sirenLevelFor,
+    get sirenGain() { return sirenCurGain; },
+    get sirenPan() { return sirenCurPan; },
+    get sirenActive() { return !!sirenOsc; },
     toggleMute() {
       muted = !muted;
       try { localStorage.setItem(MUTE_KEY, muted ? '1' : '0'); } catch (e) {}
@@ -53451,7 +53488,12 @@ window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; }
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) AU.suspend(); else AU.resume();
 });
-function setMute(m) { $('muteBtn').textContent = m ? '🔇' : '🔊'; }
+function setMute(m) {
+  const label = m ? '🎵 MUSIC: OFF' : '🎵 MUSIC: ON';
+  $('muteBtn').textContent = label;
+  const sb = $('musicBtnStart');
+  if (sb) sb.textContent = label;
+}
 
 /* ============================ three setup ============================ */
 const canvas = $('scene');
@@ -53893,15 +53935,21 @@ for (let i = 0; i < 8; i++) {
   });
 }
 
-const cop = {
-  mesh: makeCarMesh(0xf4f6f8, true), x: 0, z: 0, heading: 0, speed: 0,
-  active: false, leaving: false, bumpCd: 0, bustMeter: 0
-};
-cop.mesh.visible = false;
-scene.add(cop.mesh);
-const copBlob = blobShadow(2.6);
-copBlob.visible = false;
-scene.add(copBlob);
+function makeCop() {
+  const c = {
+    mesh: makeCarMesh(0xf4f6f8, true), blob: blobShadow(2.6),
+    x: 0, z: 0, heading: 0, speed: 0,
+    active: false, leaving: false, bumpCd: 0, bustMeter: 0
+  };
+  c.mesh.visible = false;
+  c.blob.visible = false;
+  scene.add(c.mesh);
+  scene.add(c.blob);
+  return c;
+}
+const cop = makeCop();    // first responder at 2 stars
+const cop2 = makeCop();   // backup — joins the chase at 3+ stars
+const cops = [cop, cop2];
 
 /* ============================ game state ============================ */
 let started = false;
@@ -53911,6 +53959,7 @@ let playSecs = 0, statAcc = 0;
 let toastText = '', toastUntil = 0;
 let promptCache = '';
 let bustedFlashUntil = 0;
+let runOver = false, bustedUntil = 0, finalRunChaos = 0;
 let runBonusAcc = 0;
 try { bestChaos = (loadStats()[GAME_ID] || {}).best || 0; } catch (e) {}
 
@@ -53976,6 +54025,66 @@ function carCollide(car) {
   car.z = clamp(car.z, -CITY_LIM, CITY_LIM);
 }
 
+/* --- vehicle bodies: EVERY car (parked, driven, cop) is solid. A vehicle
+       is two circles along its heading, same trick as the building test. --- */
+const VEH_R = 1.15, VEH_OFF = 1.4;
+function vehicleCircles(v) {
+  const s = Math.sin(v.heading), c = Math.cos(v.heading);
+  return [
+    { x: v.x + s * VEH_OFF, z: v.z + c * VEH_OFF },
+    { x: v.x - s * VEH_OFF, z: v.z - c * VEH_OFF }
+  ];
+}
+function allVehicles() {
+  const arr = cars.slice();
+  for (const c of cops) if (c.active) arr.push(c);
+  return arr;
+}
+/* Push a single-circle mover (o, radius r) out of every vehicle but `except`. */
+function collideVehicles(o, r, except) {
+  let hit = false;
+  for (const v of allVehicles()) {
+    if (v === except) continue;
+    for (const c of vehicleCircles(v)) {
+      const dx = o.x - c.x, dz = o.z - c.z;
+      const rr = r + VEH_R, d2 = dx * dx + dz * dz;
+      if (d2 >= rr * rr) continue;
+      if (d2 > 0.0001) {
+        const d = Math.sqrt(d2), push = rr - d;
+        o.x += dx / d * push; o.z += dz / d * push;
+      } else { o.x += rr; }
+      hit = true;
+    }
+  }
+  return hit;
+}
+let fenderCd = 0;
+/* Player-car vs every other vehicle: full push-out, plus fender-bender
+   feedback (bump + speed loss + a little chaos, once a second at most). */
+function carVsVehicles(car) {
+  let hit = false, hitParked = false;
+  for (const v of allVehicles()) {
+    if (v === car) continue;
+    const theirs = vehicleCircles(v);
+    let pushed = false;
+    for (const tc of theirs) {
+      for (const mc of vehicleCircles(car)) {
+        const dx = mc.x - tc.x, dz = mc.z - tc.z;
+        const rr = VEH_R * 2, d2 = dx * dx + dz * dz;
+        if (d2 >= rr * rr) continue;
+        const d = Math.sqrt(d2) || 0.01, push = rr - d;
+        car.x += dx / d * push; car.z += dz / d * push;
+        hit = true;
+        if (v.parked) hitParked = true;
+        pushed = true;
+        break; // my circles moved — recompute against the next vehicle
+      }
+      if (pushed) break;
+    }
+  }
+  return { hit: hit, parked: hitParked };
+}
+
 /* ============================ cars: enter / exit ============================ */
 function nearestCar() {
   let best = null, bd = 4.2;
@@ -54019,100 +54128,159 @@ function exitCar() {
 $('btnDrive').addEventListener('click', () => toggleCar());
 $('btnBite').addEventListener('click', () => tryBite());
 
-/* ============================ wanted / cop ============================ */
-function copActivate() {
-  // spawn at an intersection behind-ish the player
+/* ============================ wanted / cops ============================ */
+function copActivate(c, side) {
+  // spawn at an intersection behind-ish the player (side=-1 mirrors the
+  // approach so the backup car doesn't stack on the first responder)
   const px = player.mode === 'drive' ? player.car.x : player.x;
   const pz = player.mode === 'drive' ? player.car.z : player.z;
   const sx = STREETS.reduce((a, b) => Math.abs(b - px) < Math.abs(a - px) ? b : a);
   const sz = STREETS.reduce((a, b) => Math.abs(b - pz) < Math.abs(a - pz) ? b : a);
-  cop.x = clamp(sx + (px < sx ? -26 : 26), -CITY_LIM, CITY_LIM);
-  cop.z = clamp(sz + (pz < sz ? -26 : 26), -CITY_LIM, CITY_LIM);
-  cop.heading = Math.atan2(px - cop.x, pz - cop.z);
-  cop.speed = 0;
-  cop.active = true;
-  cop.leaving = false;
-  cop.bustMeter = 0;
-  cop.mesh.visible = true;
-  copBlob.visible = true;
-  AU.siren(true);
-  showToast('🚨 DINO COPS!', 2);
+  c.x = clamp(sx + (px < sx ? -26 : 26) * side, -CITY_LIM, CITY_LIM);
+  c.z = clamp(sz + (pz < sz ? -26 : 26) * (side < 0 ? -1 : 1), -CITY_LIM, CITY_LIM);
+  c.heading = Math.atan2(px - c.x, pz - c.z);
+  c.speed = 0;
+  c.active = true;
+  c.leaving = false;
+  c.bustMeter = 0;
+  c.mesh.visible = true;
+  c.blob.visible = true;
 }
-function copDeactivate() {
-  cop.active = false;
-  cop.leaving = false;
-  cop.mesh.visible = false;
-  copBlob.visible = false;
-  cop.bustMeter = 0;
-  AU.siren(false);
+function copDeactivate(c) {
+  c.active = false;
+  c.leaving = false;
+  c.mesh.visible = false;
+  c.blob.visible = false;
+  c.bustMeter = 0;
 }
-function busted() {
+/* The siren exists only while at least one cop is on the street. */
+function refreshSiren() {
+  const any = cops.some(c => c.active);
+  if (any && !AU.sirenActive) AU.siren(true);
+  if (!any && AU.sirenActive) AU.siren(false);
+}
+function anyBustMeter() {
+  let m = 0;
+  for (const c of cops) if (c.active) m = Math.max(m, c.bustMeter);
+  return m;
+}
+/* --- BUSTED ends the run. The overlay gets a beat to land, THEN the
+       restart: CHAOS back to 0, stars cleared, you wake up in the park
+       on foot, and your car stays wherever you left it. Your all-time
+       best (already saved) is NOT touched. --- */
+function triggerBusted() {
+  if (runOver) return;
+  runOver = true;
+  finalRunChaos = chaos;
+  bustedUntil = elapsed + 2.4;
+  bustedFlashUntil = bustedUntil;
+  trkScore(chaos);
+  lastReportedScore = chaos;
+  AU.busted();
+  $('bustedTitle').textContent = '🚨 BUSTED — RUN OVER!';
+  $('bustedSub').textContent = 'Final CHAOS: ' + finalRunChaos.toLocaleString('en-US') +
+    ' · Your best: ' + bestChaos.toLocaleString('en-US');
+  $('busted').style.opacity = '1';
+}
+function applyBustedRestart() {
   if (player.mode === 'drive') {
     const c = player.car;
-    c.parked = true; c.speed = 0;
+    c.parked = true; c.speed = 0;   // the car stays where it was
     player.mode = 'foot'; player.car = null;
   }
   player.x = PARK.x; player.z = PARK.z + 10;
   player.heading = Math.PI;
+  player.speed = 0;
   player.mesh.visible = true;
   player.blob.visible = true;
+  chaos = 0;
+  lastReportedScore = 0;
+  runBonusAcc = 0;
+  $('chaosVal').textContent = '0';
+  if (bestChaos > 0) $('bestVal').textContent = 'BEST ' + bestChaos.toLocaleString('en-US');
   heat = 0;
-  copDeactivate();
-  bustedFlashUntil = elapsed + 1.8;
-  $('busted').style.opacity = '1';
-  AU.busted();
-  trkScore(chaos);
-  lastReportedScore = chaos;
+  for (const c of cops) copDeactivate(c);
+  refreshSiren();
+  runOver = false;
+  $('busted').style.opacity = '0';
   updateTouchUI();
-  showToast('Back to the park. Chaos kept: ' + chaos.toLocaleString('en-US'), 2.6);
+  showToast('New run. CHAOS reset — best kept: ' + bestChaos.toLocaleString('en-US'), 2.6);
 }
-function updateCop(dt) {
+function updateCop(c, dt) {
+  if (!c.active) return;
   const stars = Math.ceil(heat);
-  if (!cop.active && stars >= 2) copActivate();
-  if (!cop.active) return;
   const tx = player.mode === 'drive' ? player.car.x : player.x;
   const tz = player.mode === 'drive' ? player.car.z : player.z;
-  const dist = Math.hypot(tx - cop.x, tz - cop.z);
-  if (stars < 2) cop.leaving = true;
+  const dist = Math.hypot(tx - c.x, tz - c.z);
+  if (stars < 2) c.leaving = true;
   let targetSpeed;
-  if (cop.leaving) {
+  if (c.leaving) {
     targetSpeed = 20;
-    if (dist > 70 || Math.abs(cop.x) > CITY_LIM - 4 || Math.abs(cop.z) > CITY_LIM - 4) { copDeactivate(); return; }
+    if (dist > 70 || Math.abs(c.x) > CITY_LIM - 4 || Math.abs(c.z) > CITY_LIM - 4) { copDeactivate(c); return; }
   } else {
-    const want = Math.atan2(tx - cop.x, tz - cop.z);
-    cop.heading = angLerp(cop.heading, want, dt * 2.4);
+    const want = Math.atan2(tx - c.x, tz - c.z);
+    c.heading = angLerp(c.heading, want, dt * 2.4);
     targetSpeed = dist > 26 ? 27.5 : clamp(dist * 1.1, 6, 26);
   }
-  cop.speed = lerp(cop.speed, targetSpeed, Math.min(1, dt * (cop.speed < targetSpeed ? 0.9 : 2.2)));
-  cop.x += Math.sin(cop.heading) * cop.speed * dt;
-  cop.z += Math.cos(cop.heading) * cop.speed * dt;
-  const cc = { x: cop.x, z: cop.z };
+  c.speed = lerp(c.speed, targetSpeed, Math.min(1, dt * (c.speed < targetSpeed ? 0.9 : 2.2)));
+  c.x += Math.sin(c.heading) * c.speed * dt;
+  c.z += Math.cos(c.heading) * c.speed * dt;
+  const cc = { x: c.x, z: c.z };
   collideCircle(cc, 1.6);
-  cop.x = cc.x; cop.z = cc.z;
-  cop.bumpCd -= dt;
+  collideVehicles(cc, VEH_R, c);   // cops can't ghost through parked cars either
+  c.x = cc.x; c.z = cc.z;
+  // …and the cop car is solid against the on-foot player (no running you over)
+  if (player.mode === 'foot') {
+    const pdx = c.x - player.x, pdz = c.z - player.z;
+    const pd = Math.hypot(pdx, pdz), prr = 1.6 + 0.85;
+    if (pd < prr && pd > 0.001) { c.x = player.x + pdx / pd * prr; c.z = player.z + pdz / pd * prr; }
+  }
+  c.bumpCd -= dt;
   // bump the player's car
-  if (!cop.leaving && player.mode === 'drive' && dist < 3.4 && cop.bumpCd <= 0) {
+  if (!c.leaving && player.mode === 'drive' && dist < 3.4 && c.bumpCd <= 0) {
     player.car.speed *= 0.5;
-    cop.bumpCd = 1.1;
+    c.bumpCd = 1.1;
     AU.bump();
     showToast('👮 COP BUMP!');
   }
   // busted check: cop close + player basically stopped
   const pSpeed = player.mode === 'drive' ? Math.abs(player.car.speed) : (player.moving ? 6 : 0);
-  if (!cop.leaving && dist < 4.4 && pSpeed < 1.6) {
-    cop.bustMeter += dt;
-    if (cop.bustMeter > 1.5) { busted(); return; }
+  if (!c.leaving && dist < 4.4 && pSpeed < 1.6) {
+    c.bustMeter += dt;
+    if (c.bustMeter > 1.5) { triggerBusted(); return; }
   } else {
-    cop.bustMeter = Math.max(0, cop.bustMeter - dt * 2);
+    c.bustMeter = Math.max(0, c.bustMeter - dt * 2);
   }
   // light bar flash
   const ph = Math.floor(elapsed * 5) % 2 === 0;
-  cop.mesh.userData.barRed.material.emissiveIntensity = ph ? 2.2 : 0.15;
-  cop.mesh.userData.barBlue.material.emissiveIntensity = ph ? 0.15 : 2.2;
-  cop.mesh.position.set(cop.x, groundHeight(cop.x, cop.z), cop.z);
-  cop.mesh.rotation.y = cop.heading;
-  for (const w of cop.mesh.userData.wheels) w.spin.rotation.x += cop.speed * dt / 0.42;
-  copBlob.position.set(cop.x, groundHeight(cop.x, cop.z) + 0.04, cop.z);
+  c.mesh.userData.barRed.material.emissiveIntensity = ph ? 2.2 : 0.15;
+  c.mesh.userData.barBlue.material.emissiveIntensity = ph ? 0.15 : 2.2;
+  c.mesh.position.set(c.x, groundHeight(c.x, c.z), c.z);
+  c.mesh.rotation.y = c.heading;
+  for (const w of c.mesh.userData.wheels) w.spin.rotation.x += c.speed * dt / 0.42;
+  c.blob.position.set(c.x, groundHeight(c.x, c.z) + 0.04, c.z);
+}
+function updateCops(dt) {
+  const stars = Math.ceil(heat);
+  if (stars >= 2 && !cop.active) { copActivate(cop, 1); showToast('🚨 DINO COPS!', 2); }
+  if (stars >= 3 && !cop2.active) { copActivate(cop2, -1); showToast('🚨🚨 BACKUP!', 1.8); }
+  updateCop(cop, dt);
+  updateCop(cop2, dt);
+  refreshSiren();
+  // positional siren: track the NEAREST active cop — gain by distance,
+  // stereo pan by direction relative to the camera
+  const tx = player.mode === 'drive' ? player.car.x : player.x;
+  const tz = player.mode === 'drive' ? player.car.z : player.z;
+  let near = null, nd = Infinity;
+  for (const c of cops) {
+    if (!c.active) continue;
+    const d = Math.hypot(tx - c.x, tz - c.z);
+    if (d < nd) { nd = d; near = c; }
+  }
+  if (near) {
+    const pan = -Math.sin(Math.atan2(near.x - tx, near.z - tz) - camYaw);
+    AU.updateSiren(nd, pan);
+  }
 }
 
 /* ============================ bite system ============================ */
@@ -54429,6 +54597,7 @@ function updatePlayer(dt) {
   }
   const pc = { x: player.x, z: player.z };
   collideCircle(pc, 0.85);
+  collideVehicles(pc, 0.85, null);   // cars are solid on foot too
   player.x = pc.x; player.z = pc.z;
   player.amp = lerp(player.amp, player.moving ? 1 : 0, Math.min(1, dt * 10));
   animateDino(player.mesh, player.walkPh, player.amp);
@@ -54445,9 +54614,13 @@ function updateDrive(dt) {
   let gas = 0, brake = 0, steer = 0;
   if (keys['KeyW'] || keys['ArrowUp'] || touchFlags.gas) gas = 1;
   if (keys['KeyS'] || keys['ArrowDown'] || keys['Space'] || touchFlags.brake) brake = 1;
-  if (keys['KeyA'] || keys['ArrowLeft'] || touchFlags.left) steer -= 1;
-  if (keys['KeyD'] || keys['ArrowRight'] || touchFlags.right) steer += 1;
-  steer += joyVec.x;
+  // Steering is car-relative: heading grows toward the driver's LEFT
+  // (forward = (sin h, cos h), and d(forward)/dh points at the left
+  // vector), so LEFT input must ADD heading and RIGHT must subtract it.
+  // (This was flipped — A used to steer right, D left.)
+  if (keys['KeyA'] || keys['ArrowLeft'] || touchFlags.left) steer += 1;
+  if (keys['KeyD'] || keys['ArrowRight'] || touchFlags.right) steer -= 1;
+  steer -= joyVec.x;
   steer = clamp(steer, -1, 1);
   const MAXS = 31;
   if (gas) car.speed += 15 * dt * (1 - Math.max(0, car.speed) / (MAXS * 1.15));
@@ -54465,6 +54638,19 @@ function updateDrive(dt) {
   car.x += Math.sin(car.heading) * car.speed * dt;
   car.z += Math.cos(car.heading) * car.speed * dt;
   carCollide(car);
+  // solid vehicles: parked cars (and the cop) block you — bump one and
+  // it's a fender bender: noise, speed loss, +5 chaos (1/sec max)
+  fenderCd = Math.max(0, fenderCd - dt);
+  const impact = Math.abs(car.speed);
+  const vhit = carVsVehicles(car);
+  if (vhit.hit) {
+    if (impact > 3 && fenderCd <= 0) {
+      AU.bump();
+      if (vhit.parked) addChaos(5, '💥 FENDER BENDER!');
+      fenderCd = 1;
+    }
+    car.speed *= 0.35;
+  }
   const gy = groundHeight(car.x, car.z);
   car.mesh.position.set(car.x, gy, car.z);
   car.mesh.rotation.y = car.heading;
@@ -54526,11 +54712,11 @@ function updateHUD() {
   if (elapsed > toastUntil) $('toast').style.opacity = '0';
   if (elapsed > bustedFlashUntil) $('busted').style.opacity = '0';
   // busted meter hint
-  if (cop.active && cop.bustMeter > 0.15) showBustedMeter();
+  if (cops.some(c => c.active) && anyBustMeter() > 0.15) showBustedMeter();
 }
 function showBustedMeter() {
   const el = $('prompt');
-  const txt = '🚨 MOVE! ' + '▓'.repeat(Math.min(8, Math.floor(cop.bustMeter * 6)));
+  const txt = '🚨 MOVE! ' + '▓'.repeat(Math.min(8, Math.floor(anyBustMeter() * 6)));
   if (el.textContent !== txt) { el.textContent = txt; el.style.opacity = '1'; promptCache = txt; }
 }
 
@@ -54615,20 +54801,26 @@ function animate() {
       saveStats(s => { s.seconds += chunk; });
       trkTick(chunk);
     }
-    // heat decay after a quiet spell
-    if (heat > 0 && elapsed - lastOffense > 6) heat = Math.max(0, heat - dt / 8);
-    updatePlayer(dt);
-    updatePeds(dt);
-    updateLights(dt, player.mode === 'drive' ? player.car : null);
-    updateCop(dt);
-    updateAmbientBites(dt);
-    updatePuffs(dt);
-    updateFloaters();
-    updateCamera(dt);
-    updateHUD();
-    for (const cl of clouds) {
-      cl.position.x += cl.userData.drift * dt;
-      if (cl.position.x > 260) cl.position.x = -260;
+    if (runOver) {
+      // BUSTED beat: the world holds its breath under the red overlay,
+      // then the new run starts (chaos wiped, best kept)
+      if (elapsed >= bustedUntil) applyBustedRestart();
+    } else {
+      // heat decay after a quiet spell
+      if (heat > 0 && elapsed - lastOffense > 6) heat = Math.max(0, heat - dt / 8);
+      updatePlayer(dt);
+      updatePeds(dt);
+      updateLights(dt, player.mode === 'drive' ? player.car : null);
+      updateCops(dt);
+      updateAmbientBites(dt);
+      updatePuffs(dt);
+      updateFloaters();
+      updateCamera(dt);
+      updateHUD();
+      for (const cl of clouds) {
+        cl.position.x += cl.userData.drift * dt;
+        if (cl.position.x > 260) cl.position.x = -260;
+      }
     }
   } else {
     // idle menu orbit around the park
@@ -54671,18 +54863,28 @@ function startGame() {
 }
 $('startBtn').addEventListener('click', startGame);
 $('muteBtn').addEventListener('click', () => setMute(AU.toggleMute()));
+$('musicBtnStart').addEventListener('click', () => setMute(AU.toggleMute()));
 setMute(AU.muted);
 $('chaosVal').textContent = '0';
 if (bestChaos > 0) $('bestVal').textContent = 'BEST ' + bestChaos.toLocaleString('en-US');
 
 /* debug / test hook */
 window.__DTA = {
-  player: player, cars: cars, peds: peds, cop: cop, streetlights: streetlights,
+  player: player, cars: cars, peds: peds, cop: cop, cop2: cop2, cops: cops, streetlights: streetlights,
   start: startGame, toggleCar: toggleCar,
   bite: tryBite, forceAmbientBite: forceAmbientBite,
   get started() { return started; },
   get chaos() { return chaos; },
   get heat() { return heat; },
+  get bestChaos() { return bestChaos; },
+  get runOver() { return runOver; },
+  get finalRunChaos() { return finalRunChaos; },
+  get muted() { return AU.muted; },
+  toggleMute() { const m = AU.toggleMute(); setMute(m); return m; },
+  sirenLevelFor: (d) => AU.sirenLevelFor(d),
+  get sirenGain() { return AU.sirenGain; },
+  get sirenPan() { return AU.sirenPan; },
+  get sirenActive() { return AU.sirenActive; },
   addHeat: addHeat, addChaos: addChaos,
   get buildingCount() { return buildingBoxes.length - 1; }, // minus the park fountain
   teleport(x, z) { player.x = x; player.z = z; if (player.car) { player.car.x = x; player.car.z = z; } }
