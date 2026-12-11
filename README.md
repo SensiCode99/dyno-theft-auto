@@ -1,3 +1,7 @@
+![Dyno Theft Auto](assets/banner.svg)
+
+**▶ [Play free](https://games.sensicode99.com/dyno-theft-auto/)** · 📱 Mobile ready · [MIT License](LICENSE) · [All SensiCode99 games](https://games.sensicode99.com)
+
 # Dyno Theft Auto
 
 An original open-city sandbox where **everybody is a dinosaur**. Jack a
