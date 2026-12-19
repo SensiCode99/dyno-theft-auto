@@ -11,6 +11,13 @@ dino cops. Free-roam, but not consequence-free: there's a **CHAOS**
 score, a five-star wanted level with your name on it — and getting
 **BUSTED** ends your run and wipes your CHAOS back to zero.
 
+New in V2: the city has a job for you and company on the roads. **Dyno
+Dash deliveries** give the roaming a point — hop in a car, chase the
+gold beam, race the package to the green beam against the clock for
+bonus CHAOS — and **AI traffic** cruises the grid in the right-hand
+lane, braking for whatever's in front of it (including you). Take the
+jobs or ignore them; the city doesn't mind either way.
+
 There are **no guns in Dyno City — only teeth.** On foot you can chomp
 pedestrian dinos clean off the sidewalk (they respawn later at the curb;
 it's fine), and every so often the pedestrians chomp *each other*. The
@@ -58,6 +65,32 @@ it — go steal it back. Your all-time best CHAOS (saved) is *not*
 erased; only the current run is lost. Stay out of trouble and your
 stars cool down on their own.
 
+### 📦 Dyno Dash deliveries
+
+The moment you're behind a wheel, a job pops up — the HUD panel under
+your CHAOS score points the way (the gold arrow is your compass):
+
+1. **Pick up** — drive to the **gold beam** and roll through it to
+   grab the package.
+2. **Deliver** — a **green beam** lights up across town and the clock
+   starts (20–50 seconds, scaled to the distance). Stop inside the
+   beam before it runs out.
+3. **Get paid** — 35 CHAOS plus whatever's left on the clock, so fast
+   and clean pays best. Run out of time and the job just drops — no
+   stars, no fine — and the next offer rolls in a few seconds later.
+
+Deliveries are optional and endless: chain them for a score run, or
+skip every one and free-roam. Getting BUSTED mid-job loses the job
+along with everything else.
+
+### 🚗 Traffic
+
+Seven commuter cars cruise the street grid in the right-hand lane,
+choosing a new direction at each intersection. They brake for cars,
+cops, and pedestrians in front of them — and they're solid, so trading
+paint with one is a fender bender (+5 CHAOS, same as a parked car).
+Cut one off and watch it wait for you. Very polite. Very bumpable.
+
 ## Controls
 
 **Desktop**
@@ -99,8 +132,17 @@ Music/sound preference is remembered between visits.
 
 ## Status
 
-**V1.1** — free-roam sandbox: walk/drive, 6 driveable cars (all solid —
-no ghosting through parked cars), 8 pedestrian dinos, a bite button
-with real consequences, a wanted system with two cop cars, a positional
-siren, and BUSTED run-resets. Traffic cars, missions, and a bigger map
-are future-version ideas.
+**V2** — free-roam sandbox with a game loop: walk/drive, 6 driveable
+cars (all solid — no ghosting through parked cars), 7 AI traffic cars
+cruising the grid, endless Dyno Dash delivery jobs (timed pickup →
+dropoff runs paid in CHAOS), 8 pedestrian dinos, a bite button with
+real consequences, a wanted system with two cop cars, a positional
+siren, and BUSTED run-resets. A bigger map is a future-version idea.
+
+## Tests
+
+`node test-headless.js` boots the real embedded three.js + game
+source in a Node vm with DOM/WebGL/audio stubs and verifies the run:
+600+ frames error-free, traffic spawned and moving, and a full
+delivery driven end to end (offer → pickup → dropoff → CHAOS payout,
+plus a second job expiring on the clock).

@@ -139,17 +139,18 @@
 
 <div id="overlay">
   <h1>DYNO <span class="alt">THEFT</span> AUTO</h1>
-  <p id="pitch">Everybody in Dyno City is a dinosaur. Jack a ride, floor it, flop some pedestrians (they're fine), chomp a few (they respawn), and outrun the dino cops. No guns here — only teeth. 🦖🚗</p>
+  <p id="pitch">Everybody in Dyno City is a dinosaur. Jack a ride, floor it, flop some pedestrians (they're fine), chomp a few (they respawn), and outrun the dino cops. Work the 📦 Dyno Dash delivery runs for bonus CHAOS — or skip the job and free-roam. No guns here — only teeth. 🦖🚗</p>
   <div id="controls">
     <div class="ctl"><b>🚶 On foot</b><br>WASD / Arrows — walk · Shift — hustle<br><b>E</b> — hop into a car · <b>SPACE</b> — CHOMP! 🦖</div>
     <div class="ctl"><b>🚗 Driving</b><br>W / S — gas / brake &amp; reverse · A / D — steer<br><b>E</b> — get out · <b>M</b> — music / sound on-off</div>
     <div class="ctl"><b>📱 Mobile</b><br>Left thumb — joystick · DRIVE / EXIT button<br>🦖 BITE button — snack on pedestrians<br>Driving: ◀ ▶ steer + GAS / BRAKE pedals</div>
     <div class="ctl"><b>⭐ Wanted</b><br>Bumps, chomps &amp; knocked lights raise your stars.<br>2+ stars = dino cops, 3+ = backup joins. Get caught<br>stopped and you're BUSTED — run over, CHAOS resets!</div>
+    <div class="ctl"><b>📦 Deliveries</b><br>Hop in a car and a job pops up: drive to the<br><b>gold beam</b> to grab the package, then race it to the<br><b>green beam</b> before the clock runs out — bonus CHAOS!<br>Traffic's out there too. Try not to trade paint.</div>
   </div>
   <button id="startBtn">▶ START</button>
   <button id="musicBtnStart">🎵 MUSIC: ON</button>
   <div id="loadNote"></div>
-  <div id="credit">A SENSICODE99 ORIGINAL · V1 — FREE ROAM · DINOS HARMED ONLY COMEDICALLY, THEY RESPAWN</div>
+  <div id="credit">A SENSICODE99 ORIGINAL · V2 — DELIVERY DASH · DINOS HARMED ONLY COMEDICALLY, THEY RESPAWN</div>
 </div>
 <script type="text/plain" id="threeSrc">/**
  * @license
@@ -53200,10 +53201,14 @@ export { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnimationBlen
 const THREE = window.__THREE;
 
 /* =====================================================================
-   DYNO THEFT AUTO — V1
+   DYNO THEFT AUTO — V2
    An original open-city dinosaur sandbox. Everyone is a dinosaur.
    Low-poly 3D, built entirely in code. No borrowed assets or maps.
    No guns in Dyno City. Only teeth.
+   V2 adds a game loop: Dyno Dash deliveries (gold beam = pick up,
+   green beam = drop off, beat the clock for bonus CHAOS) and AI
+   traffic cruising the street grid. Free roam is still there —
+   the deliveries are a job you can take, not a leash.
    ===================================================================== */
 
 const $ = (id) => document.getElementById(id);
