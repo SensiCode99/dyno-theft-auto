@@ -19,6 +19,10 @@
   #chaosVal { font-size:clamp(22px,4.5vw,32px); font-weight:900; line-height:1;
     color:#fff; text-shadow:0 2px 6px rgba(0,0,0,.5); }
   #bestVal { font-size:10px; letter-spacing:1.5px; color:#ffe9a3; min-height:12px; }
+  #deliveryBox { display:none; position:absolute; top:112px; left:12px;
+    background:rgba(16,20,28,.55); border:2px solid rgba(81,224,122,.75); border-radius:12px;
+    padding:6px 13px; font-size:clamp(12px,2.6vw,15px); font-weight:800; letter-spacing:.5px; }
+  #navArrow { display:inline-block; color:#f7d154; margin-right:7px; transition:transform .12s linear; }
   #starsVal { position:absolute; top:12px; left:50%; transform:translateX(-50%);
     font-size:clamp(17px,3.6vw,26px); letter-spacing:3px; transition:opacity .3s;
     text-shadow:0 2px 8px rgba(0,0,0,.65); white-space:nowrap; }
@@ -110,6 +114,7 @@
     <div id="chaosVal">0</div>
     <div id="bestVal"></div>
   </div>
+  <div id="deliveryBox"><span id="navArrow">▲</span><span id="deliveryTxt"></span></div>
   <div id="starsVal">☆☆☆☆☆</div>
   <div id="speedBox"><div id="speedVal">0</div><div class="lbl">KM/H</div></div>
   <div id="prompt"></div>
@@ -54078,6 +54083,110 @@ function updateTraffic(dt) {
   }
 }
 
+/* ============================ deliveries (Dyno Dash) ============================ */
+/* The game loop: hop in a car and a job pops up — drive to the GOLD
+   beam to grab the package, then race it to the GREEN beam before the
+   clock runs out for bonus CHAOS. Miss the clock and the job just
+   drops; free roam stays free roam, nobody makes you work. */
+function makeMarker() {
+  const grp = new THREE.Group();
+  const beamMat = new THREE.MeshBasicMaterial({ color: 0xf7d154, transparent: true, opacity: 0.30, depthWrite: false, side: THREE.DoubleSide });
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.7, 17, 12, 1, true), beamMat);
+  beam.position.y = 8.5;
+  grp.add(beam);
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0xf7d154, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(2.3, 3.1, 26), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.16;
+  grp.add(ring);
+  const pkg = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.95, 0.95),
+    new THREE.MeshLambertMaterial({ color: 0xc98d4b, emissive: 0x694a1d, emissiveIntensity: 0.35 }));
+  pkg.position.y = 1.25;
+  grp.add(pkg);
+  grp.visible = false;
+  scene.add(grp);
+  return { grp: grp, beamMat: beamMat, ringMat: ringMat, ring: ring, pkg: pkg };
+}
+const deliveryMarker = makeMarker();
+let delivery = null;            // { phase:'pickup'|'dropoff', x, z, timeLeft, timeTotal }
+let deliveriesDone = 0;
+let deliveryOfferCd = 0;
+let deliveryTxtCache = '';
+
+function deliverySpot(minD, maxD, fromX, fromZ) {
+  let fallback = null;
+  for (let tries = 0; tries < 14; tries++) {
+    const ix = STREETS[Math.floor(Math.random() * STREETS.length)];
+    const iz = STREETS[Math.floor(Math.random() * STREETS.length)];
+    const d = Math.hypot(ix - fromX, iz - fromZ);
+    fallback = { x: ix, z: iz, d: d };
+    if (d >= minD && d <= maxD) return fallback;
+  }
+  return fallback;
+}
+function setMarkerColor(hex) {
+  deliveryMarker.beamMat.color.setHex(hex);
+  deliveryMarker.ringMat.color.setHex(hex);
+}
+function startPickup() {
+  const px = player.mode === 'drive' ? player.car.x : player.x;
+  const pz = player.mode === 'drive' ? player.car.z : player.z;
+  const spot = deliverySpot(40, 400, px, pz);
+  if (!spot) return;
+  delivery = { phase: 'pickup', x: spot.x, z: spot.z, timeLeft: 0, timeTotal: 0 };
+  setMarkerColor(0xf7d154);
+  deliveryMarker.pkg.visible = true;
+  showToast('📦 NEW DELIVERY! Grab the package at the GOLD beam!', 2.6);
+}
+function startDropoff() {
+  const spot = deliverySpot(55, 260, delivery.x, delivery.z);
+  const dist = spot ? spot.d : 120;
+  const timeTotal = clamp(14 + dist / 6.5, 20, 50);
+  delivery = { phase: 'dropoff', x: spot.x, z: spot.z, timeLeft: timeTotal, timeTotal: timeTotal };
+  setMarkerColor(0x51e07a);
+  deliveryMarker.pkg.visible = false;   // the package rides with you now
+  showToast('📦 PACKAGE ABOARD! Race it to the GREEN beam — ' + Math.ceil(timeTotal) + 's!', 2.4);
+  AU.tick();
+}
+function completeDelivery() {
+  const reward = 35 + Math.ceil(delivery.timeLeft);
+  deliveriesDone++;
+  delivery = null;
+  deliveryOfferCd = 2.5;
+  deliveryMarker.grp.visible = false;
+  AU.boing();
+  addChaos(reward, '📦 DELIVERED!');
+}
+function failDelivery() {
+  delivery = null;
+  deliveryOfferCd = 3;
+  deliveryMarker.grp.visible = false;
+  showToast('⏰ TOO SLOW — the delivery got dropped!', 2.2);
+}
+function updateDelivery(dt) {
+  deliveryOfferCd = Math.max(0, deliveryOfferCd - dt);
+  if (!delivery) {
+    deliveryMarker.grp.visible = false;
+    if (player.mode === 'drive' && deliveryOfferCd <= 0) startPickup();
+    return;
+  }
+  const m = delivery;
+  deliveryMarker.grp.visible = true;
+  deliveryMarker.grp.position.set(m.x, groundHeight(m.x, m.z), m.z);
+  const pulse = 1 + Math.sin(elapsed * 4) * 0.1;
+  deliveryMarker.ring.scale.setScalar(pulse);
+  deliveryMarker.pkg.rotation.y += dt * 1.6;
+  deliveryMarker.pkg.position.y = 1.25 + Math.sin(elapsed * 2.4) * 0.18;
+  const car = player.mode === 'drive' ? player.car : null;
+  if (m.phase === 'pickup') {
+    if (car && Math.hypot(car.x - m.x, car.z - m.z) < 6.5) startDropoff();
+  } else {
+    m.timeLeft -= dt;
+    if (m.timeLeft <= 0) { failDelivery(); return; }
+    if (car && Math.hypot(car.x - m.x, car.z - m.z) < 6.5 && Math.abs(car.speed) < 4) completeDelivery();
+  }
+}
+
 /* ============================ game state ============================ */
 let started = false;
 let chaos = 0, bestChaos = 0, lastReportedScore = 0;
@@ -54325,6 +54434,9 @@ function applyBustedRestart() {
   chaos = 0;
   lastReportedScore = 0;
   runBonusAcc = 0;
+  delivery = null;                 // busted couriers lose the job too
+  deliveryOfferCd = 1.5;
+  deliveryMarker.grp.visible = false;
   $('chaosVal').textContent = '0';
   if (bestChaos > 0) $('bestVal').textContent = 'BEST ' + bestChaos.toLocaleString('en-US');
   heat = 0;
@@ -54841,6 +54953,28 @@ function updateHUD() {
   }
   if (elapsed > toastUntil) $('toast').style.opacity = '0';
   if (elapsed > bustedFlashUntil) $('busted').style.opacity = '0';
+  // delivery status: what phase, how long is left, and which way to go
+  const dEl = $('deliveryBox');
+  if (delivery) {
+    dEl.style.display = 'block';
+    const txt = delivery.phase === 'pickup'
+      ? '📦 PICK UP — follow the beam!'
+      : '📦 DELIVER — ' + Math.max(0, Math.ceil(delivery.timeLeft)) + 's' +
+        (deliveriesDone > 0 ? ' · ' + deliveriesDone + ' done' : '');
+    if (txt !== deliveryTxtCache) {
+      deliveryTxtCache = txt;
+      $('deliveryTxt').textContent = txt;
+      $('deliveryTxt').style.color =
+        (delivery.phase === 'dropoff' && delivery.timeLeft < 8) ? '#ff9a8a' : '#fff';
+    }
+    const fx = player.mode === 'drive' ? player.car.x : player.x;
+    const fz = player.mode === 'drive' ? player.car.z : player.z;
+    const rel = Math.atan2(delivery.x - fx, delivery.z - fz) - camYaw;
+    $('navArrow').style.transform = 'rotate(' + (-rel * 180 / Math.PI).toFixed(1) + 'deg)';
+  } else {
+    dEl.style.display = 'none';
+    deliveryTxtCache = '';
+  }
   // busted meter hint
   if (cops.some(c => c.active) && anyBustMeter() > 0.15) showBustedMeter();
 }
@@ -54942,6 +55076,7 @@ function animate() {
       updatePeds(dt);
       updateLights(dt, player.mode === 'drive' ? player.car : null);
       updateTraffic(dt);
+      updateDelivery(dt);
       updateCops(dt);
       updateAmbientBites(dt);
       updatePuffs(dt);
@@ -55003,6 +55138,9 @@ if (bestChaos > 0) $('bestVal').textContent = 'BEST ' + bestChaos.toLocaleString
 window.__DTA = {
   player: player, cars: cars, peds: peds, cop: cop, cop2: cop2, cops: cops, streetlights: streetlights,
   traffic: traffic,
+  get delivery() { return delivery; },
+  get deliveriesDone() { return deliveriesDone; },
+  startDelivery() { deliveryOfferCd = 0; if (!delivery) startPickup(); return delivery; },
   start: startGame, toggleCar: toggleCar,
   bite: tryBite, forceAmbientBite: forceAmbientBite,
   get started() { return started; },
