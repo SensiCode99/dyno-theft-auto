@@ -19,6 +19,10 @@
   #chaosVal { font-size:clamp(22px,4.5vw,32px); font-weight:900; line-height:1;
     color:#fff; text-shadow:0 2px 6px rgba(0,0,0,.5); }
   #bestVal { font-size:10px; letter-spacing:1.5px; color:#ffe9a3; min-height:12px; }
+  #deliveryBox { display:none; position:absolute; top:112px; left:12px;
+    background:rgba(16,20,28,.55); border:2px solid rgba(81,224,122,.75); border-radius:12px;
+    padding:6px 13px; font-size:clamp(12px,2.6vw,15px); font-weight:800; letter-spacing:.5px; }
+  #navArrow { display:inline-block; color:#f7d154; margin-right:7px; transition:transform .12s linear; }
   #starsVal { position:absolute; top:12px; left:50%; transform:translateX(-50%);
     font-size:clamp(17px,3.6vw,26px); letter-spacing:3px; transition:opacity .3s;
     text-shadow:0 2px 8px rgba(0,0,0,.65); white-space:nowrap; }
@@ -110,6 +114,7 @@
     <div id="chaosVal">0</div>
     <div id="bestVal"></div>
   </div>
+  <div id="deliveryBox"><span id="navArrow">▲</span><span id="deliveryTxt"></span></div>
   <div id="starsVal">☆☆☆☆☆</div>
   <div id="speedBox"><div id="speedVal">0</div><div class="lbl">KM/H</div></div>
   <div id="prompt"></div>
@@ -134,17 +139,18 @@
 
 <div id="overlay">
   <h1>DYNO <span class="alt">THEFT</span> AUTO</h1>
-  <p id="pitch">Everybody in Dyno City is a dinosaur. Jack a ride, floor it, flop some pedestrians (they're fine), chomp a few (they respawn), and outrun the dino cops. No guns here — only teeth. 🦖🚗</p>
+  <p id="pitch">Everybody in Dyno City is a dinosaur. Jack a ride, floor it, flop some pedestrians (they're fine), chomp a few (they respawn), and outrun the dino cops. Work the 📦 Dyno Dash delivery runs for bonus CHAOS — or skip the job and free-roam. No guns here — only teeth. 🦖🚗</p>
   <div id="controls">
     <div class="ctl"><b>🚶 On foot</b><br>WASD / Arrows — walk · Shift — hustle<br><b>E</b> — hop into a car · <b>SPACE</b> — CHOMP! 🦖</div>
     <div class="ctl"><b>🚗 Driving</b><br>W / S — gas / brake &amp; reverse · A / D — steer<br><b>E</b> — get out · <b>M</b> — music / sound on-off</div>
     <div class="ctl"><b>📱 Mobile</b><br>Left thumb — joystick · DRIVE / EXIT button<br>🦖 BITE button — snack on pedestrians<br>Driving: ◀ ▶ steer + GAS / BRAKE pedals</div>
     <div class="ctl"><b>⭐ Wanted</b><br>Bumps, chomps &amp; knocked lights raise your stars.<br>2+ stars = dino cops, 3+ = backup joins. Get caught<br>stopped and you're BUSTED — run over, CHAOS resets!</div>
+    <div class="ctl"><b>📦 Deliveries</b><br>Hop in a car and a job pops up: drive to the<br><b>gold beam</b> to grab the package, then race it to the<br><b>green beam</b> before the clock runs out — bonus CHAOS!<br>Traffic's out there too. Try not to trade paint.</div>
   </div>
   <button id="startBtn">▶ START</button>
   <button id="musicBtnStart">🎵 MUSIC: ON</button>
   <div id="loadNote"></div>
-  <div id="credit">A SENSICODE99 ORIGINAL · V1 — FREE ROAM · DINOS HARMED ONLY COMEDICALLY, THEY RESPAWN</div>
+  <div id="credit">A SENSICODE99 ORIGINAL · V2 — DELIVERY DASH · DINOS HARMED ONLY COMEDICALLY, THEY RESPAWN</div>
 </div>
 <script type="text/plain" id="threeSrc">/**
  * @license
@@ -53195,10 +53201,14 @@ export { ACESFilmicToneMapping, AddEquation, AddOperation, AdditiveAnimationBlen
 const THREE = window.__THREE;
 
 /* =====================================================================
-   DYNO THEFT AUTO — V1
+   DYNO THEFT AUTO — V2
    An original open-city dinosaur sandbox. Everyone is a dinosaur.
    Low-poly 3D, built entirely in code. No borrowed assets or maps.
    No guns in Dyno City. Only teeth.
+   V2 adds a game loop: Dyno Dash deliveries (gold beam = pick up,
+   green beam = drop off, beat the clock for bonus CHAOS) and AI
+   traffic cruising the street grid. Free roam is still there —
+   the deliveries are a job you can take, not a leash.
    ===================================================================== */
 
 const $ = (id) => document.getElementById(id);
@@ -53951,6 +53961,237 @@ const cop = makeCop();    // first responder at 2 stars
 const cop2 = makeCop();   // backup — joins the chase at 3+ stars
 const cops = [cop, cop2];
 
+/* ============================ traffic ============================ */
+/* Dyno City has commuters now: simple AI cars that cruise the street
+   grid in the right-hand lane, pick a direction at each intersection,
+   and brake for whatever is in front of them (you included). They are
+   solid like every other vehicle — trade paint with one and it's a
+   fender bender. No physics overhaul: they steer by waypoint, exactly
+   the trick the cop cars use. */
+const TRAFFIC_COUNT = 7;
+const LANE_OFF = 2.6;                 // right-hand lane offset from street center
+const TRAFFIC_COLORS = [0x95a5a6, 0x34495e, 0x16a085, 0x8e6cc8, 0xd4ac0d, 0xba4a00, 0x5d6d7e];
+const traffic = [];
+
+function streetBeyond(coord, dir) {
+  // the next street line strictly past coord in direction dir (±1), or null
+  let best = null;
+  for (const s of STREETS) {
+    if (dir > 0 ? s > coord + 1 : s < coord - 1) {
+      if (best === null || (dir > 0 ? s < best : s > best)) best = s;
+    }
+  }
+  return best;
+}
+function laneTarget(ix, iz, h) {
+  // where a car heading h should aim at intersection (ix, iz):
+  // the intersection shifted into its right-hand lane
+  return { x: ix - Math.cos(h) * LANE_OFF, z: iz + Math.sin(h) * LANE_OFF };
+}
+function nextIntersection(ix, iz, h) {
+  // the intersection a car heading h from (ix, iz) reaches next, or null
+  const fx = Math.round(Math.sin(h)), fz = Math.round(Math.cos(h));
+  if (fx !== 0) { const nx = streetBeyond(ix, fx); return nx === null ? null : { x: nx, z: iz }; }
+  const nz = streetBeyond(iz, fz);
+  return nz === null ? null : { x: ix, z: nz };
+}
+function trafficPickNext(t) {
+  // at intersection (t.ix, t.iz): choose where to head next
+  const h = t.heading;
+  const options = [h, h + Math.PI / 2, h - Math.PI / 2]
+    .map(d => ({ h: d, at: nextIntersection(t.ix, t.iz, d) }))
+    .filter(o => o.at !== null);
+  if (!options.length) return;                    // boxed in (shouldn't happen on a grid)
+  let pick = options[0];
+  if (!(options[0].at && Math.random() < 0.55))   // mostly go straight, sometimes turn
+    pick = options[Math.floor(Math.random() * options.length)];
+  t.heading = pick.h;
+  t.ix = pick.at.x; t.iz = pick.at.z;
+  const tgt = laneTarget(pick.at.x, pick.at.z, pick.h);
+  t.tx = tgt.x; t.tz = tgt.z;
+}
+function trafficSpawn(t, farFromPlayer) {
+  for (let tries = 0; tries < 12; tries++) {
+    const ix = STREETS[Math.floor(Math.random() * STREETS.length)];
+    const iz = STREETS[Math.floor(Math.random() * STREETS.length)];
+    const h = [0, Math.PI / 2, Math.PI, -Math.PI / 2][Math.floor(Math.random() * 4)];
+    const at = nextIntersection(ix, iz, h);
+    if (!at) continue;
+    const pos = laneTarget(ix, iz, h);
+    if (farFromPlayer && Math.hypot(pos.x - player.x, pos.z - player.z) < 45) continue;
+    t.x = pos.x; t.z = pos.z; t.heading = h;
+    t.ix = at.x; t.iz = at.z;
+    const tgt = laneTarget(at.x, at.z, h);
+    t.tx = tgt.x; t.tz = tgt.z;
+    t.speed = 0; t.stuckT = 0;
+    return;
+  }
+}
+for (let i = 0; i < TRAFFIC_COUNT; i++) {
+  const mesh = makeCarMesh(TRAFFIC_COLORS[i % TRAFFIC_COLORS.length], false);
+  scene.add(mesh);
+  const blob = blobShadow(2.6);
+  scene.add(blob);
+  const t = {
+    mesh: mesh, blob: blob, x: 0, z: 0, heading: 0, speed: 0, steer: 0,
+    parked: false, isTraffic: true, cruise: rand(9.5, 13),
+    ix: 0, iz: 0, tx: 0, tz: 0, stuckT: 0, color: TRAFFIC_COLORS[i % TRAFFIC_COLORS.length]
+  };
+  trafficSpawn(t, true);
+  t.mesh.position.set(t.x, 0, t.z);
+  t.mesh.rotation.y = t.heading;
+  traffic.push(t);
+}
+function trafficBlocked(t) {
+  // anything solid a few units ahead in my lane? (vehicles via
+  // allVehicles — the player's car is in there too — plus the
+  // on-foot player, who traffic politely refuses to flatten)
+  const fx = Math.sin(t.heading), fz = Math.cos(t.heading);
+  const rx = -Math.cos(t.heading), rz = Math.sin(t.heading);
+  const check = (ox, oz, reach) => {
+    const dx = ox - t.x, dz = oz - t.z;
+    const fwd = dx * fx + dz * fz, lat = dx * rx + dz * rz;
+    return fwd > 0.5 && fwd < reach && Math.abs(lat) < 2.4;
+  };
+  for (const v of allVehicles()) {
+    if (v === t) continue;
+    if (check(v.x, v.z, 7.5)) return true;
+  }
+  if (player.mode === 'foot' && check(player.x, player.z, 6.5)) return true;
+  return false;
+}
+function updateTraffic(dt) {
+  for (const t of traffic) {
+    const blocked = trafficBlocked(t);
+    const targetSpeed = blocked ? 0 : t.cruise;
+    t.speed = lerp(t.speed, targetSpeed, Math.min(1, dt * (t.speed < targetSpeed ? 0.8 : 2.4)));
+    if (t.speed > 0.1) {
+      const want = Math.atan2(t.tx - t.x, t.tz - t.z);
+      t.heading = angLerp(t.heading, want, Math.min(1, dt * 2.2));
+      t.x += Math.sin(t.heading) * t.speed * dt;
+      t.z += Math.cos(t.heading) * t.speed * dt;
+      const cc = { x: t.x, z: t.z };
+      collideCircle(cc, 1.6);
+      collideVehicles(cc, VEH_R, t);
+      t.x = cc.x; t.z = cc.z;
+      if (Math.hypot(t.tx - t.x, t.tz - t.z) < 5.5) trafficPickNext(t);
+    }
+    // safety valve: shoved off the grid or wedged for a while → the
+    // commuter gives up and re-enters across town
+    if (!blocked && t.speed < 0.5) t.stuckT += dt; else t.stuckT = 0;
+    if (t.stuckT > 4 || Math.abs(t.x) > CITY_LIM + 12 || Math.abs(t.z) > CITY_LIM + 12) trafficSpawn(t, true);
+    const gy = groundHeight(t.x, t.z);
+    t.mesh.position.set(t.x, gy, t.z);
+    t.mesh.rotation.y = t.heading;
+    for (const w of t.mesh.userData.wheels) w.spin.rotation.x += t.speed * dt / 0.42;
+    t.blob.position.set(t.x, gy + 0.04, t.z);
+  }
+}
+
+/* ============================ deliveries (Dyno Dash) ============================ */
+/* The game loop: hop in a car and a job pops up — drive to the GOLD
+   beam to grab the package, then race it to the GREEN beam before the
+   clock runs out for bonus CHAOS. Miss the clock and the job just
+   drops; free roam stays free roam, nobody makes you work. */
+function makeMarker() {
+  const grp = new THREE.Group();
+  const beamMat = new THREE.MeshBasicMaterial({ color: 0xf7d154, transparent: true, opacity: 0.30, depthWrite: false, side: THREE.DoubleSide });
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.7, 17, 12, 1, true), beamMat);
+  beam.position.y = 8.5;
+  grp.add(beam);
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0xf7d154, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(2.3, 3.1, 26), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.16;
+  grp.add(ring);
+  const pkg = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.95, 0.95),
+    new THREE.MeshLambertMaterial({ color: 0xc98d4b, emissive: 0x694a1d, emissiveIntensity: 0.35 }));
+  pkg.position.y = 1.25;
+  grp.add(pkg);
+  grp.visible = false;
+  scene.add(grp);
+  return { grp: grp, beamMat: beamMat, ringMat: ringMat, ring: ring, pkg: pkg };
+}
+const deliveryMarker = makeMarker();
+let delivery = null;            // { phase:'pickup'|'dropoff', x, z, timeLeft, timeTotal }
+let deliveriesDone = 0;
+let deliveryOfferCd = 0;
+let deliveryTxtCache = '';
+
+function deliverySpot(minD, maxD, fromX, fromZ) {
+  let fallback = null;
+  for (let tries = 0; tries < 14; tries++) {
+    const ix = STREETS[Math.floor(Math.random() * STREETS.length)];
+    const iz = STREETS[Math.floor(Math.random() * STREETS.length)];
+    const d = Math.hypot(ix - fromX, iz - fromZ);
+    fallback = { x: ix, z: iz, d: d };
+    if (d >= minD && d <= maxD) return fallback;
+  }
+  return fallback;
+}
+function setMarkerColor(hex) {
+  deliveryMarker.beamMat.color.setHex(hex);
+  deliveryMarker.ringMat.color.setHex(hex);
+}
+function startPickup() {
+  const px = player.mode === 'drive' ? player.car.x : player.x;
+  const pz = player.mode === 'drive' ? player.car.z : player.z;
+  const spot = deliverySpot(40, 400, px, pz);
+  if (!spot) return;
+  delivery = { phase: 'pickup', x: spot.x, z: spot.z, timeLeft: 0, timeTotal: 0 };
+  setMarkerColor(0xf7d154);
+  deliveryMarker.pkg.visible = true;
+  showToast('📦 NEW DELIVERY! Grab the package at the GOLD beam!', 2.6);
+}
+function startDropoff() {
+  const spot = deliverySpot(55, 260, delivery.x, delivery.z);
+  const dist = spot ? spot.d : 120;
+  const timeTotal = clamp(14 + dist / 6.5, 20, 50);
+  delivery = { phase: 'dropoff', x: spot.x, z: spot.z, timeLeft: timeTotal, timeTotal: timeTotal };
+  setMarkerColor(0x51e07a);
+  deliveryMarker.pkg.visible = false;   // the package rides with you now
+  showToast('📦 PACKAGE ABOARD! Race it to the GREEN beam — ' + Math.ceil(timeTotal) + 's!', 2.4);
+  AU.tick();
+}
+function completeDelivery() {
+  const reward = 35 + Math.ceil(delivery.timeLeft);
+  deliveriesDone++;
+  delivery = null;
+  deliveryOfferCd = 2.5;
+  deliveryMarker.grp.visible = false;
+  AU.boing();
+  addChaos(reward, '📦 DELIVERED!');
+}
+function failDelivery() {
+  delivery = null;
+  deliveryOfferCd = 3;
+  deliveryMarker.grp.visible = false;
+  showToast('⏰ TOO SLOW — the delivery got dropped!', 2.2);
+}
+function updateDelivery(dt) {
+  deliveryOfferCd = Math.max(0, deliveryOfferCd - dt);
+  if (!delivery) {
+    deliveryMarker.grp.visible = false;
+    if (player.mode === 'drive' && deliveryOfferCd <= 0) startPickup();
+    return;
+  }
+  const m = delivery;
+  deliveryMarker.grp.visible = true;
+  deliveryMarker.grp.position.set(m.x, groundHeight(m.x, m.z), m.z);
+  const pulse = 1 + Math.sin(elapsed * 4) * 0.1;
+  deliveryMarker.ring.scale.setScalar(pulse);
+  deliveryMarker.pkg.rotation.y += dt * 1.6;
+  deliveryMarker.pkg.position.y = 1.25 + Math.sin(elapsed * 2.4) * 0.18;
+  const car = player.mode === 'drive' ? player.car : null;
+  if (m.phase === 'pickup') {
+    if (car && Math.hypot(car.x - m.x, car.z - m.z) < 6.5) startDropoff();
+  } else {
+    m.timeLeft -= dt;
+    if (m.timeLeft <= 0) { failDelivery(); return; }
+    if (car && Math.hypot(car.x - m.x, car.z - m.z) < 6.5 && Math.abs(car.speed) < 4) completeDelivery();
+  }
+}
+
 /* ============================ game state ============================ */
 let started = false;
 let chaos = 0, bestChaos = 0, lastReportedScore = 0;
@@ -54038,6 +54279,7 @@ function vehicleCircles(v) {
 function allVehicles() {
   const arr = cars.slice();
   for (const c of cops) if (c.active) arr.push(c);
+  for (const t of traffic) arr.push(t);
   return arr;
 }
 /* Push a single-circle mover (o, radius r) out of every vehicle but `except`. */
@@ -54062,7 +54304,7 @@ let fenderCd = 0;
 /* Player-car vs every other vehicle: full push-out, plus fender-bender
    feedback (bump + speed loss + a little chaos, once a second at most). */
 function carVsVehicles(car) {
-  let hit = false, hitParked = false;
+  let hit = false, hitParked = false, hitTraffic = false;
   for (const v of allVehicles()) {
     if (v === car) continue;
     const theirs = vehicleCircles(v);
@@ -54076,13 +54318,14 @@ function carVsVehicles(car) {
         car.x += dx / d * push; car.z += dz / d * push;
         hit = true;
         if (v.parked) hitParked = true;
+        else if (v.isTraffic) hitTraffic = true;
         pushed = true;
         break; // my circles moved — recompute against the next vehicle
       }
       if (pushed) break;
     }
   }
-  return { hit: hit, parked: hitParked };
+  return { hit: hit, parked: hitParked, traffic: hitTraffic };
 }
 
 /* ============================ cars: enter / exit ============================ */
@@ -54196,6 +54439,9 @@ function applyBustedRestart() {
   chaos = 0;
   lastReportedScore = 0;
   runBonusAcc = 0;
+  delivery = null;                 // busted couriers lose the job too
+  deliveryOfferCd = 1.5;
+  deliveryMarker.grp.visible = false;
   $('chaosVal').textContent = '0';
   if (bestChaos > 0) $('bestVal').textContent = 'BEST ' + bestChaos.toLocaleString('en-US');
   heat = 0;
@@ -54647,6 +54893,7 @@ function updateDrive(dt) {
     if (impact > 3 && fenderCd <= 0) {
       AU.bump();
       if (vhit.parked) addChaos(5, '💥 FENDER BENDER!');
+      else if (vhit.traffic) addChaos(5, '💥 TRAFFIC JAM!');
       fenderCd = 1;
     }
     car.speed *= 0.35;
@@ -54711,6 +54958,28 @@ function updateHUD() {
   }
   if (elapsed > toastUntil) $('toast').style.opacity = '0';
   if (elapsed > bustedFlashUntil) $('busted').style.opacity = '0';
+  // delivery status: what phase, how long is left, and which way to go
+  const dEl = $('deliveryBox');
+  if (delivery) {
+    dEl.style.display = 'block';
+    const txt = delivery.phase === 'pickup'
+      ? '📦 PICK UP — follow the beam!'
+      : '📦 DELIVER — ' + Math.max(0, Math.ceil(delivery.timeLeft)) + 's' +
+        (deliveriesDone > 0 ? ' · ' + deliveriesDone + ' done' : '');
+    if (txt !== deliveryTxtCache) {
+      deliveryTxtCache = txt;
+      $('deliveryTxt').textContent = txt;
+      $('deliveryTxt').style.color =
+        (delivery.phase === 'dropoff' && delivery.timeLeft < 8) ? '#ff9a8a' : '#fff';
+    }
+    const fx = player.mode === 'drive' ? player.car.x : player.x;
+    const fz = player.mode === 'drive' ? player.car.z : player.z;
+    const rel = Math.atan2(delivery.x - fx, delivery.z - fz) - camYaw;
+    $('navArrow').style.transform = 'rotate(' + (-rel * 180 / Math.PI).toFixed(1) + 'deg)';
+  } else {
+    dEl.style.display = 'none';
+    deliveryTxtCache = '';
+  }
   // busted meter hint
   if (cops.some(c => c.active) && anyBustMeter() > 0.15) showBustedMeter();
 }
@@ -54811,6 +55080,8 @@ function animate() {
       updatePlayer(dt);
       updatePeds(dt);
       updateLights(dt, player.mode === 'drive' ? player.car : null);
+      updateTraffic(dt);
+      updateDelivery(dt);
       updateCops(dt);
       updateAmbientBites(dt);
       updatePuffs(dt);
@@ -54871,6 +55142,10 @@ if (bestChaos > 0) $('bestVal').textContent = 'BEST ' + bestChaos.toLocaleString
 /* debug / test hook */
 window.__DTA = {
   player: player, cars: cars, peds: peds, cop: cop, cop2: cop2, cops: cops, streetlights: streetlights,
+  traffic: traffic,
+  get delivery() { return delivery; },
+  get deliveriesDone() { return deliveriesDone; },
+  startDelivery() { deliveryOfferCd = 0; if (!delivery) startPickup(); return delivery; },
   start: startGame, toggleCar: toggleCar,
   bite: tryBite, forceAmbientBite: forceAmbientBite,
   get started() { return started; },
