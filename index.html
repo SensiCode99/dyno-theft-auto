@@ -53951,6 +53951,133 @@ const cop = makeCop();    // first responder at 2 stars
 const cop2 = makeCop();   // backup — joins the chase at 3+ stars
 const cops = [cop, cop2];
 
+/* ============================ traffic ============================ */
+/* Dyno City has commuters now: simple AI cars that cruise the street
+   grid in the right-hand lane, pick a direction at each intersection,
+   and brake for whatever is in front of them (you included). They are
+   solid like every other vehicle — trade paint with one and it's a
+   fender bender. No physics overhaul: they steer by waypoint, exactly
+   the trick the cop cars use. */
+const TRAFFIC_COUNT = 7;
+const LANE_OFF = 2.6;                 // right-hand lane offset from street center
+const TRAFFIC_COLORS = [0x95a5a6, 0x34495e, 0x16a085, 0x8e6cc8, 0xd4ac0d, 0xba4a00, 0x5d6d7e];
+const traffic = [];
+
+function streetBeyond(coord, dir) {
+  // the next street line strictly past coord in direction dir (±1), or null
+  let best = null;
+  for (const s of STREETS) {
+    if (dir > 0 ? s > coord + 1 : s < coord - 1) {
+      if (best === null || (dir > 0 ? s < best : s > best)) best = s;
+    }
+  }
+  return best;
+}
+function laneTarget(ix, iz, h) {
+  // where a car heading h should aim at intersection (ix, iz):
+  // the intersection shifted into its right-hand lane
+  return { x: ix - Math.cos(h) * LANE_OFF, z: iz + Math.sin(h) * LANE_OFF };
+}
+function nextIntersection(ix, iz, h) {
+  // the intersection a car heading h from (ix, iz) reaches next, or null
+  const fx = Math.round(Math.sin(h)), fz = Math.round(Math.cos(h));
+  if (fx !== 0) { const nx = streetBeyond(ix, fx); return nx === null ? null : { x: nx, z: iz }; }
+  const nz = streetBeyond(iz, fz);
+  return nz === null ? null : { x: ix, z: nz };
+}
+function trafficPickNext(t) {
+  // at intersection (t.ix, t.iz): choose where to head next
+  const h = t.heading;
+  const options = [h, h + Math.PI / 2, h - Math.PI / 2]
+    .map(d => ({ h: d, at: nextIntersection(t.ix, t.iz, d) }))
+    .filter(o => o.at !== null);
+  if (!options.length) return;                    // boxed in (shouldn't happen on a grid)
+  let pick = options[0];
+  if (!(options[0].at && Math.random() < 0.55))   // mostly go straight, sometimes turn
+    pick = options[Math.floor(Math.random() * options.length)];
+  t.heading = pick.h;
+  t.ix = pick.at.x; t.iz = pick.at.z;
+  const tgt = laneTarget(pick.at.x, pick.at.z, pick.h);
+  t.tx = tgt.x; t.tz = tgt.z;
+}
+function trafficSpawn(t, farFromPlayer) {
+  for (let tries = 0; tries < 12; tries++) {
+    const ix = STREETS[Math.floor(Math.random() * STREETS.length)];
+    const iz = STREETS[Math.floor(Math.random() * STREETS.length)];
+    const h = [0, Math.PI / 2, Math.PI, -Math.PI / 2][Math.floor(Math.random() * 4)];
+    const at = nextIntersection(ix, iz, h);
+    if (!at) continue;
+    const pos = laneTarget(ix, iz, h);
+    if (farFromPlayer && Math.hypot(pos.x - player.x, pos.z - player.z) < 45) continue;
+    t.x = pos.x; t.z = pos.z; t.heading = h;
+    t.ix = at.x; t.iz = at.z;
+    const tgt = laneTarget(at.x, at.z, h);
+    t.tx = tgt.x; t.tz = tgt.z;
+    t.speed = 0; t.stuckT = 0;
+    return;
+  }
+}
+for (let i = 0; i < TRAFFIC_COUNT; i++) {
+  const mesh = makeCarMesh(TRAFFIC_COLORS[i % TRAFFIC_COLORS.length], false);
+  scene.add(mesh);
+  const blob = blobShadow(2.6);
+  scene.add(blob);
+  const t = {
+    mesh: mesh, blob: blob, x: 0, z: 0, heading: 0, speed: 0, steer: 0,
+    parked: false, isTraffic: true, cruise: rand(9.5, 13),
+    ix: 0, iz: 0, tx: 0, tz: 0, stuckT: 0, color: TRAFFIC_COLORS[i % TRAFFIC_COLORS.length]
+  };
+  trafficSpawn(t, true);
+  t.mesh.position.set(t.x, 0, t.z);
+  t.mesh.rotation.y = t.heading;
+  traffic.push(t);
+}
+function trafficBlocked(t) {
+  // anything solid a few units ahead in my lane? (vehicles via
+  // allVehicles — the player's car is in there too — plus the
+  // on-foot player, who traffic politely refuses to flatten)
+  const fx = Math.sin(t.heading), fz = Math.cos(t.heading);
+  const rx = -Math.cos(t.heading), rz = Math.sin(t.heading);
+  const check = (ox, oz, reach) => {
+    const dx = ox - t.x, dz = oz - t.z;
+    const fwd = dx * fx + dz * fz, lat = dx * rx + dz * rz;
+    return fwd > 0.5 && fwd < reach && Math.abs(lat) < 2.4;
+  };
+  for (const v of allVehicles()) {
+    if (v === t) continue;
+    if (check(v.x, v.z, 7.5)) return true;
+  }
+  if (player.mode === 'foot' && check(player.x, player.z, 6.5)) return true;
+  return false;
+}
+function updateTraffic(dt) {
+  for (const t of traffic) {
+    const blocked = trafficBlocked(t);
+    const targetSpeed = blocked ? 0 : t.cruise;
+    t.speed = lerp(t.speed, targetSpeed, Math.min(1, dt * (t.speed < targetSpeed ? 0.8 : 2.4)));
+    if (t.speed > 0.1) {
+      const want = Math.atan2(t.tx - t.x, t.tz - t.z);
+      t.heading = angLerp(t.heading, want, Math.min(1, dt * 2.2));
+      t.x += Math.sin(t.heading) * t.speed * dt;
+      t.z += Math.cos(t.heading) * t.speed * dt;
+      const cc = { x: t.x, z: t.z };
+      collideCircle(cc, 1.6);
+      collideVehicles(cc, VEH_R, t);
+      t.x = cc.x; t.z = cc.z;
+      if (Math.hypot(t.tx - t.x, t.tz - t.z) < 5.5) trafficPickNext(t);
+    }
+    // safety valve: shoved off the grid or wedged for a while → the
+    // commuter gives up and re-enters across town
+    if (!blocked && t.speed < 0.5) t.stuckT += dt; else t.stuckT = 0;
+    if (t.stuckT > 4 || Math.abs(t.x) > CITY_LIM + 12 || Math.abs(t.z) > CITY_LIM + 12) trafficSpawn(t, true);
+    const gy = groundHeight(t.x, t.z);
+    t.mesh.position.set(t.x, gy, t.z);
+    t.mesh.rotation.y = t.heading;
+    for (const w of t.mesh.userData.wheels) w.spin.rotation.x += t.speed * dt / 0.42;
+    t.blob.position.set(t.x, gy + 0.04, t.z);
+  }
+}
+
 /* ============================ game state ============================ */
 let started = false;
 let chaos = 0, bestChaos = 0, lastReportedScore = 0;
@@ -54038,6 +54165,7 @@ function vehicleCircles(v) {
 function allVehicles() {
   const arr = cars.slice();
   for (const c of cops) if (c.active) arr.push(c);
+  for (const t of traffic) arr.push(t);
   return arr;
 }
 /* Push a single-circle mover (o, radius r) out of every vehicle but `except`. */
@@ -54062,7 +54190,7 @@ let fenderCd = 0;
 /* Player-car vs every other vehicle: full push-out, plus fender-bender
    feedback (bump + speed loss + a little chaos, once a second at most). */
 function carVsVehicles(car) {
-  let hit = false, hitParked = false;
+  let hit = false, hitParked = false, hitTraffic = false;
   for (const v of allVehicles()) {
     if (v === car) continue;
     const theirs = vehicleCircles(v);
@@ -54076,13 +54204,14 @@ function carVsVehicles(car) {
         car.x += dx / d * push; car.z += dz / d * push;
         hit = true;
         if (v.parked) hitParked = true;
+        else if (v.isTraffic) hitTraffic = true;
         pushed = true;
         break; // my circles moved — recompute against the next vehicle
       }
       if (pushed) break;
     }
   }
-  return { hit: hit, parked: hitParked };
+  return { hit: hit, parked: hitParked, traffic: hitTraffic };
 }
 
 /* ============================ cars: enter / exit ============================ */
@@ -54647,6 +54776,7 @@ function updateDrive(dt) {
     if (impact > 3 && fenderCd <= 0) {
       AU.bump();
       if (vhit.parked) addChaos(5, '💥 FENDER BENDER!');
+      else if (vhit.traffic) addChaos(5, '💥 TRAFFIC JAM!');
       fenderCd = 1;
     }
     car.speed *= 0.35;
@@ -54811,6 +54941,7 @@ function animate() {
       updatePlayer(dt);
       updatePeds(dt);
       updateLights(dt, player.mode === 'drive' ? player.car : null);
+      updateTraffic(dt);
       updateCops(dt);
       updateAmbientBites(dt);
       updatePuffs(dt);
@@ -54871,6 +55002,7 @@ if (bestChaos > 0) $('bestVal').textContent = 'BEST ' + bestChaos.toLocaleString
 /* debug / test hook */
 window.__DTA = {
   player: player, cars: cars, peds: peds, cop: cop, cop2: cop2, cops: cops, streetlights: streetlights,
+  traffic: traffic,
   start: startGame, toggleCar: toggleCar,
   bite: tryBite, forceAmbientBite: forceAmbientBite,
   get started() { return started; },
