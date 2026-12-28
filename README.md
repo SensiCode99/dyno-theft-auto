@@ -18,6 +18,15 @@ bonus CHAOS — and **AI traffic** cruises the grid in the right-hand
 lane, braking for whatever's in front of it (including you). Take the
 jobs or ignore them; the city doesn't mind either way.
 
+New in V3: **the city got a lot bigger.** The grid grew from 7×7 to
+9×9 streets — 64 blocks in three districts (glass towers downtown,
+pastel midtown, low-rise outskirts), with crosswalks, a slowly
+turning golden dino statue on Dino Plaza, and the glass Dyno Dome.
+You can **jump** now (Space — time it right and you can clear a car),
+**chomp moved to F** (Space had a promotion), and there's a **ROAR**
+(R): every driver in earshot panics, swerves away, honks, and flees —
+worth CHAOS per scared driver, on foot or out the car window.
+
 There are **no guns in Dyno City — only teeth.** On foot you can chomp
 pedestrian dinos clean off the sidewalk (they respawn later at the curb;
 it's fine), and every so often the pedestrians chomp *each other*. The
@@ -40,6 +49,9 @@ Cars are parked around town — walk up to one and hop in. Cause chaos to
 raise your wanted stars:
 
 - **Flop a pedestrian dino** — +25 CHAOS, +1 star (they bounce back up, cartoon-style)
+- **ROAR at traffic** — +10 CHAOS per driver you scare, +½ star each
+  (capped per roar). Panicked drivers swerve away from you, floor it,
+  and honk; pedestrians in earshot bolt too
 - **Fender-bender a parked car** — +5 CHAOS. Every vehicle in Dyno City
   is solid now: cars block you on foot and behind the wheel, and trading
   paint costs you speed
@@ -85,18 +97,24 @@ along with everything else.
 
 ### 🚗 Traffic
 
-Seven commuter cars cruise the street grid in the right-hand lane,
+Ten commuter cars cruise the street grid in the right-hand lane,
 choosing a new direction at each intersection. They brake for cars,
 cops, and pedestrians in front of them — and they're solid, so trading
 paint with one is a fender bender (+5 CHAOS, same as a parked car).
 Cut one off and watch it wait for you. Very polite. Very bumpable.
+
+Roar at one, though, and the politeness ends: a scared driver swerves
+away from you, floors it, and leans on the horn for a couple of
+seconds before sheepishly rejoining the grid.
 
 ## Controls
 
 **Desktop**
 
 - **Walk:** WASD or Arrow Keys (camera-relative) · **Shift:** hustle
-- **Bite / chomp:** Space (on foot — eat a pedestrian dino in front of you)
+- **Jump:** Space (on foot — hop clean over a car if you time it)
+- **Bite / chomp:** F (on foot — eat a pedestrian dino in front of you)
+- **Roar:** R (on foot or driving — panics nearby traffic, scares peds)
 - **Get in / out of a car:** E (walk up to any parked car)
 - **Drive:** W / S — gas / brake & reverse · A / D or ◀ ▶ — steer · Space — brake
 - **Orbit camera:** drag the mouse
@@ -106,7 +124,9 @@ Cut one off and watch it wait for you. Very polite. Very bumpable.
 **Mobile**
 
 - **Walk:** left thumb — a virtual joystick appears under your thumb
-- **Bite / chomp:** the 🦖 BITE button (on foot, next to the joystick)
+- **Jump:** the JUMP button (on foot, right side)
+- **Bite / chomp:** the 🦖 BITE button (on foot, right side)
+- **Roar:** the 🦖 ROAR button (any time — on foot or behind the wheel)
 - **Get in / out:** the DRIVE / EXIT button (appears near a car)
 - **Drive:** ◀ ▶ steer buttons (bottom-left) + GAS / BRAKE pedals (bottom-right)
 - **Orbit camera:** drag with a free finger
@@ -132,17 +152,23 @@ Music/sound preference is remembered between visits.
 
 ## Status
 
-**V2** — free-roam sandbox with a game loop: walk/drive, 6 driveable
-cars (all solid — no ghosting through parked cars), 7 AI traffic cars
-cruising the grid, endless Dyno Dash delivery jobs (timed pickup →
-dropoff runs paid in CHAOS), 8 pedestrian dinos, a bite button with
-real consequences, a wanted system with two cop cars, a positional
-siren, and BUSTED run-resets. A bigger map is a future-version idea.
+**V3 — Big City Roar.** Free-roam sandbox with a game loop: a 9×9
+street grid (64 blocks, three districts, crosswalks, the golden dino
+statue, the Dyno Dome), walk/drive/jump, 9 driveable cars (all solid —
+no ghosting through parked cars), 10 AI traffic cars cruising the
+grid that brake for trouble and panic at a roar, endless Dyno Dash
+delivery jobs (timed pickup → dropoff runs paid in CHAOS), 12
+pedestrian dinos, a bite key with real consequences, a wanted system
+with two cop cars, a positional siren, and BUSTED run-resets.
 
 ## Tests
 
 `node test-headless.js` boots the real embedded three.js + game
 source in a Node vm with DOM/WebGL/audio stubs and verifies the run:
-600+ frames error-free, traffic spawned and moving, and a full
-delivery driven end to end (offer → pickup → dropoff → CHAOS payout,
-plus a second job expiring on the clock).
+600+ frames error-free, the big-city bounds and skyline, traffic
+spawned and moving, a full delivery driven end to end (offer → pickup
+→ dropoff → CHAOS payout, plus a second job expiring on the clock),
+jump physics (Space leaves the ground, rises, lands — and no longer
+bites), the F-key bite eating a pedestrian for +40 CHAOS, and a roar
+that panics a nearby driver into fleeing, pays CHAOS, and respects
+its cooldown. 44 checks in all.
