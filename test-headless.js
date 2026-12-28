@@ -1,10 +1,16 @@
-// Headless checks for Dyno Theft Auto (V2 remaster).
+// Headless checks for Dyno Theft Auto (V3 — Big City Roar).
 // Boots the REAL embedded three.js + game source from index.html in a
 // Node vm with DOM/WebGL/audio stubs, starts a run, and verifies:
 //   - the game loads and runs 600+ frames with zero errors
-//   - 7 AI traffic cars spawn and actually move around the grid
+//   - the V3 city is the big one: 9 street lines, CITY_LIM 204, and a
+//     skyline of 95+ building boxes; the player clamps at the new edge
+//   - 10 AI traffic cars spawn and actually move around the grid
 //   - the delivery loop works end to end: offer → pickup → dropoff →
 //     CHAOS reward, and a second job can expire on the clock
+//   - Space JUMPS (physics: leaves the ground, comes back, lands) and
+//     no longer bites; F is the bite key now and really eats a ped
+//   - ROAR panics a nearby traffic car: it flees the player, pays
+//     CHAOS, and the roar respects its cooldown
 //   - the start-screen copy no longer pitches "FREE ROAM"
 // Run: node test-headless.js
 const fs = require('fs');
@@ -21,9 +27,14 @@ function check(name, cond, extra) {
 }
 
 /* ---------- static copy checks (audit finding: footer pitch) ---------- */
-check('credit line pitches DELIVERY DASH', html.includes('V2 — DELIVERY DASH'));
+check('credit line pitches BIG CITY ROAR', html.includes('V3 — BIG CITY ROAR'));
 check('no "FREE ROAM" pitch anywhere', !html.includes('FREE ROAM'));
 check('overlay explains deliveries', html.includes('📦 Deliveries'));
+check('overlay documents SPACE as jump', html.includes('<b>SPACE</b> — jump'));
+check('overlay documents F as chomp', html.includes('<b>F</b> — CHOMP'));
+check('overlay documents R as roar', html.includes('<b>R</b> — ROAR'));
+check('touch JUMP button exists', html.includes('id="btnJump"'));
+check('touch ROAR button exists', html.includes('id="btnRoar"'));
 
 /* ---------- extract the embedded sources ---------- */
 function extract(id) {
@@ -253,11 +264,14 @@ check('menu idle runs clean', errors.length === 0, errors[0] || '');
 D.start();
 check('run started', D.started === true);
 const t0 = D.traffic.map(t => ({ x: t.x, z: t.z }));
-check('7 traffic cars on the grid', D.traffic.length === 7, 'got ' + D.traffic.length);
+check('10 traffic cars on the grid', D.traffic.length === 10, 'got ' + D.traffic.length);
+check('the city is the big one (9 streets, limit 204)', D.streets.length === 9 && D.cityLim === 204,
+  'streets=' + D.streets.length + ' lim=' + D.cityLim);
+check('a skyline of 95+ building boxes', D.buildingCount >= 95, 'count=' + D.buildingCount);
 frames(300); // ~5 s of cruising
 const moved = D.traffic.filter((t, i) => Math.hypot(t.x - t0[i].x, t.z - t0[i].z) > 3);
-check('traffic actually moves (≥5 of 7 moved >3 units in 5s)', moved.length >= 5, 'moved=' + moved.length);
-check('traffic stays in the city', D.traffic.every(t => Math.abs(t.x) <= 170 && Math.abs(t.z) <= 170));
+check('traffic actually moves (≥7 of 10 moved >3 units in 5s)', moved.length >= 7, 'moved=' + moved.length);
+check('traffic stays in the city', D.traffic.every(t => Math.abs(t.x) <= D.cityLim + 16 && Math.abs(t.z) <= D.cityLim + 16));
 check('traffic meshes track their positions', D.traffic.every(t =>
   Math.abs(t.mesh.position.x - t.x) < 0.01 && Math.abs(t.mesh.position.z - t.z) < 0.01));
 
@@ -296,6 +310,79 @@ D.delivery.timeLeft = 0.05;       // run the clock out
 frames(12);
 check('an expired job drops without a payout', D.delivery === null && D.deliveriesDone === 1,
   'done=' + D.deliveriesDone);
+
+/* ---------- map bounds at the new size ---------- */
+D.teleport(500, 500);              // way past the edge, car and all
+frames(3);
+check('player clamps at the new city limit', Math.abs(D.player.x) <= D.cityLim && Math.abs(D.player.z) <= D.cityLim,
+  'at ' + D.player.x.toFixed(1) + ',' + D.player.z.toFixed(1));
+D.teleport(-500, 0);
+frames(3);
+check('the west edge clamps too', D.player.x >= -D.cityLim, 'x=' + D.player.x.toFixed(1));
+
+/* ---------- keyboard dispatch helper ---------- */
+function press(code) {
+  const ev = { code: code, repeat: false, preventDefault() {} };
+  (sandbox._wl['keydown'] || []).forEach(fn => fn(ev));
+  (sandbox._wl['keyup'] || []).forEach(fn => fn({ code: code }));
+}
+
+/* ---------- jump physics (and Space is not bite any more) ---------- */
+D.toggleCar();                     // step out of the car
+check('player is on foot for the jump tests', D.player.mode === 'foot');
+press('Space');
+check('Space leaves the ground', D.player.grounded === false && D.player.vy > 0,
+  'vy=' + D.player.vy);
+frames(10);                        // ~0.17 s into the arc
+check('the jump actually rises (>0.4 up)', D.player.jumpY > 0.4, 'jumpY=' + D.player.jumpY.toFixed(2));
+frames(55);                        // the whole arc is ~0.73 s
+check('the jump lands cleanly', D.player.grounded === true && D.player.jumpY === 0,
+  'jumpY=' + D.player.jumpY);
+
+/* ---------- bite moved to F ---------- */
+function walkingPed() { return D.peds.find(p => p.state === 'walk' || p.state === 'flee'); }
+function placePedInFront(p) {
+  p.state = 'walk';
+  p.x = D.player.x + Math.sin(D.player.heading) * 2;
+  p.z = D.player.z + Math.cos(D.player.heading) * 2;
+}
+let bp = walkingPed();
+check('a walking ped exists for the bite tests', !!bp);
+if (bp) {
+  placePedInFront(bp);
+  press('Space');                  // Space must NOT bite now — it jumps
+  check('Space no longer bites', bp.state === 'walk', 'state=' + bp.state);
+  frames(55);                      // land again
+  placePedInFront(bp);
+  const chaosB4 = D.chaos;
+  press('KeyF');
+  check('F bites: the ped gets eaten', bp.state === 'eaten', 'state=' + bp.state);
+  check('F bites: CHAOS pays out (+40)', D.chaos - chaosB4 >= 40, 'delta=' + (D.chaos - chaosB4));
+}
+
+/* ---------- roar scares traffic ---------- */
+D.teleport(0, 0);
+D.cars.forEach(c => { c.x = -180; c.z = 180; });   // the parked fleet is not in this scene
+D.traffic.forEach((t, i) => {
+  if (i === 0) return;
+  t.x = -170; t.z = -170 + i * 8; t.speed = 0; t.panicT = 0;
+});
+const rt = D.traffic[0];
+rt.x = 2.6; rt.z = 12; rt.heading = 0; rt.speed = 4; rt.panicT = 0;
+const roarD0 = Math.hypot(rt.x - D.player.x, rt.z - D.player.z);
+const chaosR0 = D.chaos;
+D.roar();
+check('roar panics the nearby driver', rt.panicT > 0, 'panicT=' + rt.panicT);
+check('roar pays CHAOS (+10 per scared driver)', D.chaos - chaosR0 >= 10, 'delta=' + (D.chaos - chaosR0));
+frames(36);                        // ~0.6 s of fleeing
+const roarD1 = Math.hypot(rt.x - D.player.x, rt.z - D.player.z);
+check('the scared driver flees the player', roarD1 > roarD0 + 2.5,
+  'dist ' + roarD0.toFixed(1) + ' -> ' + roarD1.toFixed(1));
+const chaosR1 = D.chaos;
+const panicBefore = rt.panicT;
+D.roar();                          // still inside the 1.6 s cooldown
+check('roar respects its cooldown', D.chaos === chaosR1 && rt.panicT === panicBefore,
+  'chaos ' + chaosR1 + ' -> ' + D.chaos + ', panicT ' + panicBefore.toFixed(2) + ' -> ' + rt.panicT.toFixed(2));
 
 /* ---------- soak ---------- */
 frames(240);
