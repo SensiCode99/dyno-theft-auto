@@ -81,6 +81,10 @@
     border-color:#f7d154; color:#ffe9a3; }
   #btnBite { right:16px; bottom:214px; width:84px; height:84px; font-size:15px; letter-spacing:.5px;
     border-color:#ff8a75; color:#ffd9d2; }
+  #btnJump { right:112px; bottom:118px; width:84px; height:84px; font-size:15px; letter-spacing:.5px;
+    border-color:#7ed321; color:#dcf5c0; }
+  #btnRoar { right:112px; bottom:214px; width:84px; height:84px; font-size:14px; letter-spacing:.5px;
+    border-color:#ffb347; color:#ffe3b3; }
   /* ---------- world floaters ---------- */
   .floater { position:absolute; z-index:6; transform:translate(-50%,-100%); display:none;
     font-weight:900; font-size:clamp(15px,3vw,22px); letter-spacing:1px; color:#ff5a4d;
@@ -138,6 +142,8 @@
 <div id="joyKnob"></div>
 <button id="btnDrive" class="tbtn">DRIVE</button>
 <button id="btnBite" class="tbtn">🦖 BITE</button>
+<button id="btnJump" class="tbtn">JUMP</button>
+<button id="btnRoar" class="tbtn">🦖 ROAR</button>
 <div id="pedals">
   <button id="btnBrake" class="tbtn">BRAKE</button>
   <button id="btnGas" class="tbtn">GAS</button>
@@ -149,18 +155,18 @@
 
 <div id="overlay">
   <h1>DYNO <span class="alt">THEFT</span> AUTO</h1>
-  <p id="pitch">Everybody in Dyno City is a dinosaur. Jack a ride, floor it, flop some pedestrians (they're fine), chomp a few (they respawn), and outrun the dino cops. Work the 📦 Dyno Dash delivery runs for bonus CHAOS — or skip the job and free-roam. No guns here — only teeth. 🦖🚗</p>
+  <p id="pitch">Everybody in Dyno City is a dinosaur — and the city just got a LOT bigger. Jack a ride, floor it, flop some pedestrians (they're fine), chomp a few (they respawn), ROAR traffic clean off the road, and outrun the dino cops. Work the 📦 Dyno Dash delivery runs for bonus CHAOS — or skip the job and free-roam. No guns here — only teeth. 🦖🚗</p>
   <div id="controls">
-    <div class="ctl"><b>🚶 On foot</b><br>WASD / Arrows — walk · Shift — hustle<br><b>E</b> — hop into a car · <b>SPACE</b> — CHOMP! 🦖</div>
-    <div class="ctl"><b>🚗 Driving</b><br>W / S — gas / brake &amp; reverse · A / D — steer<br><b>E</b> — get out · <b>M</b> — music / sound on-off</div>
-    <div class="ctl"><b>📱 Mobile</b><br>Left thumb — joystick · DRIVE / EXIT button<br>🦖 BITE button — snack on pedestrians<br>Driving: ◀ ▶ steer + GAS / BRAKE pedals</div>
-    <div class="ctl"><b>⭐ Wanted</b><br>Bumps, chomps &amp; knocked lights raise your stars.<br>2+ stars = dino cops, 3+ = backup joins. Get caught<br>stopped and you're BUSTED — run over, CHAOS resets!</div>
+    <div class="ctl"><b>🚶 On foot</b><br>WASD / Arrows — walk · Shift — hustle<br><b>SPACE</b> — jump · <b>F</b> — CHOMP! 🦖 · <b>R</b> — ROAR!<br><b>E</b> — hop into a car</div>
+    <div class="ctl"><b>🚗 Driving</b><br>W / S — gas / brake &amp; reverse · A / D — steer<br><b>R</b> — ROAR out the window (traffic hates it)<br><b>E</b> — get out · <b>M</b> — music / sound on-off</div>
+    <div class="ctl"><b>📱 Mobile</b><br>Left thumb — joystick · DRIVE / EXIT button<br>🦖 BITE, JUMP and 🦖 ROAR buttons on the right<br>Driving: ◀ ▶ steer + GAS / BRAKE pedals</div>
+    <div class="ctl"><b>⭐ Wanted</b><br>Bumps, chomps, roars &amp; knocked lights raise your stars.<br>2+ stars = dino cops, 3+ = backup joins. Get caught<br>stopped and you're BUSTED — run over, CHAOS resets!</div>
     <div class="ctl"><b>📦 Deliveries</b><br>Hop in a car and a job pops up: drive to the<br><b>gold beam</b> to grab the package, then race it to the<br><b>green beam</b> before the clock runs out — bonus CHAOS!<br>Traffic's out there too. Try not to trade paint.</div>
   </div>
   <button id="startBtn">▶ START</button>
   <button id="musicBtnStart">🎵 MUSIC: ON</button>
   <div id="loadNote"></div>
-  <div id="credit">A SENSICODE99 ORIGINAL · V2 — DELIVERY DASH · DINOS HARMED ONLY COMEDICALLY, THEY RESPAWN</div>
+  <div id="credit">A SENSICODE99 ORIGINAL · V3 — BIG CITY ROAR · DINOS HARMED ONLY COMEDICALLY, THEY RESPAWN</div>
 </div>
 <script type="text/plain" id="threeSrc">/**
  * @license
@@ -173,13 +179,17 @@ const t="160",e={LEFT:0,MIDDLE:1,RIGHT:2,ROTATE:0,DOLLY:1,PAN:2},n={ROTATE:0,PAN
 const THREE = window.__THREE;
 
 /* =====================================================================
-   DYNO THEFT AUTO — V2
+   DYNO THEFT AUTO — V3
    An original open-city dinosaur sandbox. Everyone is a dinosaur.
    Low-poly 3D, built entirely in code. No borrowed assets or maps.
    No guns in Dyno City. Only teeth.
-   V2 adds a game loop: Dyno Dash deliveries (gold beam = pick up,
+   V2 added a game loop: Dyno Dash deliveries (gold beam = pick up,
    green beam = drop off, beat the clock for bonus CHAOS) and AI
-   traffic cruising the street grid. Free roam is still there —
+   traffic cruising the street grid.
+   V3 blows the city wide open: a much bigger map (9x9 street grid,
+   downtown towers, a golden dino statue, the Dyno Dome), a JUMP on
+   Space, CHOMP moved to F, and a ROAR (R) that panics nearby traffic
+   into swerving, honking flight. Free roam is still there —
    the deliveries are a job you can take, not a leash.
    ===================================================================== */
 
@@ -433,6 +443,46 @@ const AU = (function () {
       // …plus a cartoon jaw thump
       sfxTone(190, 52, 0.14, 'square', 0.26);
     },
+    honk() {
+      if (!ensureCtx()) return;
+      try {
+        const t = ctx.currentTime;
+        for (const f of [415, 523]) {
+          const o = ctx.createOscillator(); o.type = 'square'; o.frequency.value = f;
+          const flt = ctx.createBiquadFilter(); flt.type = 'lowpass'; flt.frequency.value = 1600;
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.07, t);
+          g.gain.setValueAtTime(0.07, t + 0.13);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + 0.17);
+          o.connect(flt); flt.connect(g); g.connect(sfxBus); o.start(t); o.stop(t + 0.19);
+        }
+      } catch (e) {}
+    },
+    roar() {
+      if (!ensureCtx()) return;
+      try {
+        const t = ctx.currentTime;
+        const o = ctx.createOscillator(); o.type = 'sawtooth';
+        o.frequency.setValueAtTime(130, t);
+        o.frequency.exponentialRampToValueAtTime(46, t + 0.5);
+        const flt = ctx.createBiquadFilter(); flt.type = 'lowpass'; flt.Q.value = 4;
+        flt.frequency.setValueAtTime(900, t);
+        flt.frequency.exponentialRampToValueAtTime(240, t + 0.5);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.5, t + 0.07);
+        g.gain.setValueAtTime(0.5, t + 0.34);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
+        o.connect(flt); flt.connect(g); g.connect(sfxBus); o.start(t); o.stop(t + 0.6);
+        // breathy noise under the growl
+        const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.playbackRate.value = 0.5;
+        const nf = ctx.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 500; nf.Q.value = 0.7;
+        const ng = ctx.createGain();
+        ng.gain.setValueAtTime(0.16, t);
+        ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
+        src.connect(nf); nf.connect(ng); ng.connect(sfxBus); src.start(t); src.stop(t + 0.5);
+      } catch (e) {}
+    },
     tick() { sfxTone(1250, 1250, 0.05, 'square', 0.05); },
     busted() { sfxTone(392, 392, 0.16, 'square', 0.12); setTimeout(() => sfxTone(311, 311, 0.16, 'square', 0.12), 170); setTimeout(() => sfxTone(233, 220, 0.34, 'square', 0.12), 340); },
     siren,
@@ -462,7 +512,9 @@ window.addEventListener('keydown', (e) => {
   if (e.repeat) return;
   keys[e.code] = true;
   if (e.code === 'KeyE') toggleCar();
-  if (e.code === 'Space') tryBite();
+  if (e.code === 'Space') tryJump();   // on foot; driving reads keys['Space'] as the brake
+  if (e.code === 'KeyF') tryBite();
+  if (e.code === 'KeyR') tryRoar();
   if (e.code === 'KeyM') setMute(AU.toggleMute());
 });
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
@@ -484,8 +536,8 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x8ecfee);
-scene.fog = new THREE.Fog(0xa8d8f0, 140, 320);
-const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 600);
+scene.fog = new THREE.Fog(0xa8d8f0, 180, 460);
+const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 900);
 camera.position.set(0, 10, 16);
 const hemi = new THREE.HemisphereLight(0xcfeeff, 0x5d8a4a, 0.95);
 scene.add(hemi);
@@ -494,11 +546,13 @@ sun.position.set(60, 90, 40);
 scene.add(sun);
 
 /* ============================ city layout ============================ */
-const STREETS = [-144, -96, -48, 0, 48, 96, 144];
-const BLOCK_CENTERS = [-120, -72, -24, 24, 72, 120];
+const STREETS = [-192, -144, -96, -48, 0, 48, 96, 144, 192];
+const BLOCK_CENTERS = [-168, -120, -72, -24, 24, 72, 120, 168];
 const BLOCK_HALF = 17.25;               // sidewalk slab half-size
 const PARK = { x: -24, z: -24 };
-const CITY_LIM = 156;
+const PLAZA = { x: 120, z: -120 };      // golden dino statue block
+const DOME = { x: -168, z: 120 };       // Dyno Dome block
+const CITY_LIM = 204;
 const buildingBoxes = [];               // {minX,maxX,minZ,maxZ}
 const streetlights = [];                // {group,x,z,fallen,falling,fallAxis,fallAmt}
 const trees = [];
@@ -512,7 +566,7 @@ function groundHeight(x, z) {
 
 /* --- ground with painted road network (one canvas texture, one plane) --- */
 (function buildGround() {
-  const S = 320, cv = document.createElement('canvas');
+  const S = 416, cv = document.createElement('canvas');
   cv.width = cv.height = 1024;
   const g = cv.getContext('2d');
   const px = (w) => (w + S / 2) / S * 1024;
@@ -527,10 +581,22 @@ function groundHeight(x, z) {
   }
   g.fillStyle = '#f7d154';
   for (const s of STREETS) {
-    for (let d = -156; d < 156; d += 9) {
+    for (let d = -204; d < 204; d += 9) {
       if (STREETS.some(o => Math.abs(d + 2 - o) < 9)) continue;
       g.fillRect(px(s - 0.35), px(d), 0.7 / S * 1024, 3.4 / S * 1024);
       g.fillRect(px(d), px(s - 0.35), 3.4 / S * 1024, 0.7 / S * 1024);
+    }
+  }
+  // crosswalks at every intersection: zebra bars on all four approaches
+  g.fillStyle = 'rgba(238,242,245,0.8)';
+  const barW = 1.5 / S * 1024, bandW = 3 / S * 1024;
+  for (const sx of STREETS) for (const sz of STREETS) {
+    for (const sgn of [-1, 1]) {
+      for (let k = 0; k < 5; k++) {
+        const off = -5.6 + k * 2.8;
+        g.fillRect(px(sx + off), px(sz + sgn * 9.7 - 1.5), barW, bandW);
+        g.fillRect(px(sx + sgn * 9.7 - 1.5), px(sz + off), bandW, barW);
+      }
     }
   }
   const tex = new THREE.CanvasTexture(cv);
@@ -583,35 +649,42 @@ function blobShadow(scale) {
 }
 
 /* --- window texture for buildings (shared; tinted per building) --- */
-function makeWindowTexture() {
+function makeWindowTexture(style) {
   const cv = document.createElement('canvas');
   cv.width = 128; cv.height = 256;
   const g = cv.getContext('2d');
-  g.fillStyle = '#e9e9e9'; g.fillRect(0, 0, 128, 256);
+  g.fillStyle = style === 'office' ? '#dfe7ee' : '#e9e9e9'; g.fillRect(0, 0, 128, 256);
   for (let r = 0; r < 10; r++) for (let c = 0; c < 5; c++) {
     const lit = Math.random() < 0.35;
-    g.fillStyle = lit ? '#ffd76a' : (Math.random() < 0.5 ? '#7fb2d9' : '#93c4e8');
+    g.fillStyle = lit ? '#ffd76a' : (style === 'office'
+      ? (Math.random() < 0.5 ? '#5f96c4' : '#79aedd')
+      : (Math.random() < 0.5 ? '#7fb2d9' : '#93c4e8'));
     g.fillRect(10 + c * 23, 12 + r * 24, 14, 15);
   }
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
-const windowTex = makeWindowTexture();
+const windowTex = makeWindowTexture('home');
+const windowTexOffice = makeWindowTexture('office');
 const PASTELS = [0xffb3ba, 0xffdfba, 0xffffba, 0xbaffc9, 0xbae1ff, 0xe3baff, 0xffc9de, 0xc9f2ff, 0xf1e3a1, 0xb5ead7];
 
 let buildingsMade = 0;
 const blockMainHalf = {};
-function makeBuilding(cx, cz, w, d, h) {
+const unitBox = new THREE.BoxGeometry(1, 1, 1);
+const roofMat = new THREE.MeshLambertMaterial({ color: 0x707880 });
+function makeBuilding(cx, cz, w, d, h, office) {
   buildingsMade++;
   const grp = new THREE.Group();
   const tint = PASTELS[Math.floor(Math.random() * PASTELS.length)];
-  const mat = new THREE.MeshLambertMaterial({ map: windowTex, color: tint, emissive: 0xffffff, emissiveMap: windowTex, emissiveIntensity: 0.12 });
-  const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  const tex = office ? windowTexOffice : windowTex;
+  const mat = new THREE.MeshLambertMaterial({ map: tex, color: tint, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.12 });
+  const body = new THREE.Mesh(unitBox, mat);
+  body.scale.set(w, h, d);
   body.position.y = h / 2;
   grp.add(body);
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(w * 1.06, 0.5, d * 1.06),
-    new THREE.MeshLambertMaterial({ color: 0x707880 }));
+  const roof = new THREE.Mesh(unitBox, roofMat);
+  roof.scale.set(w * 1.06, 0.5, d * 1.06);
   roof.position.y = h + 0.25;
   grp.add(roof);
   grp.position.set(cx, 0.1, cz);
@@ -660,11 +733,23 @@ function makeStreetlight(x, z) {
 }
 
 const clouds = [];
-/* --- build the city blocks --- */
+/* --- build the city blocks: three districts, two landmarks ---
+   Downtown (the four blocks around the middle) grows glass towers,
+   midtown keeps the classic pastel mix, and the outskirts stay
+   low-rise with more trees. Dino Plaza holds the golden statue;
+   the Dyno Dome bubbles up in the south-west. */
+function districtOf(bx, bz) {
+  const r = Math.max(Math.abs(bx), Math.abs(bz));
+  return r <= 24 ? 'downtown' : (r <= 120 ? 'midtown' : 'outskirts');
+}
+let statue = null;
 (function buildCity() {
   for (const bx of BLOCK_CENTERS) for (const bz of BLOCK_CENTERS) {
     const isPark = bx === PARK.x && bz === PARK.z;
-    const slab = new THREE.Mesh(GEO.slab, isPark ? MAT.parkGrass : MAT.slab);
+    const isPlaza = bx === PLAZA.x && bz === PLAZA.z;
+    const isDome = bx === DOME.x && bz === DOME.z;
+    const district = districtOf(bx, bz);
+    const slab = new THREE.Mesh(GEO.slab, (isPark || isPlaza) ? MAT.parkGrass : MAT.slab);
     slab.position.set(bx, 0, bz);
     scene.add(slab);
     if (isPark) {
@@ -683,8 +768,63 @@ const clouds = [];
       fwater.position.set(bx, 0.82, bz);
       scene.add(fwater);
       buildingBoxes.push({ minX: bx - 3.1, maxX: bx + 3.1, minZ: bz - 3.1, maxZ: bz + 3.1 });
-    } else if (Math.random() < 0.32) {
-      // two smaller buildings
+    } else if (isPlaza) {
+      // Dino Plaza: lawn, trees, and the golden dino himself on a
+      // pedestal, slowly turning so every street gets a good look
+      for (let i = 0; i < 7; i++) {
+        const tx = bx + rand(-14, 14), tz = bz + rand(-14, 14);
+        if (Math.abs(tx - bx) < 6 && Math.abs(tz - bz) < 6) continue;
+        makeTree(tx, tz, rand(0.9, 1.4));
+      }
+      const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.9, 1.6, 10),
+        new THREE.MeshLambertMaterial({ color: 0xd7dbe0 }));
+      pedestal.position.set(bx, 0.9, bz);
+      scene.add(pedestal);
+      statue = makeDino(0xf7d154, 0xffe9a3);
+      statue.scale.setScalar(3.1);
+      statue.position.set(bx, 1.7, bz);
+      statue.rotation.y = Math.PI / 4;
+      scene.add(statue);
+      buildingBoxes.push({ minX: bx - 4.2, maxX: bx + 4.2, minZ: bz - 4.2, maxZ: bz + 4.2 });
+    } else if (isDome) {
+      // the Dyno Dome: a big glass bubble of a building
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(13, 13.6, 6, 18),
+        new THREE.MeshLambertMaterial({ color: 0x9fc6dd }));
+      base.position.set(bx, 3.1, bz);
+      scene.add(base);
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(12.6, 18, 10, 0, TAU, 0, Math.PI / 2),
+        new THREE.MeshLambertMaterial({ color: 0x6fb6dd, emissive: 0x1d4e66, emissiveIntensity: 0.35 }));
+      dome.position.set(bx, 6.1, bz);
+      scene.add(dome);
+      makeTree(bx - 15.2, bz - 15.2, 1.1);
+      makeTree(bx + 15.2, bz + 15.2, 1.1);
+      buildingBoxes.push({ minX: bx - 14, maxX: bx + 14, minZ: bz - 14, maxZ: bz + 14 });
+    } else if (district === 'downtown') {
+      if (Math.random() < 0.35) {
+        const bw = rand(20, 27), bd = rand(20, 27);
+        makeBuilding(bx, bz, bw, bd, rand(26, 44), true);
+        blockMainHalf[bx + ',' + bz] = Math.max(bw, bd) / 2;
+      } else {
+        makeBuilding(bx - 8.2, bz + rand(-1.5, 1.5), rand(12, 14), rand(16, 22), rand(18, 34), true);
+        makeBuilding(bx + 8.2, bz + rand(-1.5, 1.5), rand(12, 14), rand(16, 22), rand(18, 34), true);
+        blockMainHalf[bx + ',' + bz] = 99;
+      }
+      if (Math.random() < 0.5) makeTree(bx + rand(-15, 15), bz - 15.2, rand(0.7, 1));
+    } else if (district === 'outskirts') {
+      if (Math.random() < 0.75) {
+        makeBuilding(bx - 8.2, bz + rand(-1.5, 1.5), rand(12, 15), rand(14, 20), rand(6, 13));
+        makeBuilding(bx + 8.2, bz + rand(-1.5, 1.5), rand(12, 15), rand(14, 20), rand(6, 13));
+        blockMainHalf[bx + ',' + bz] = 99;
+      } else {
+        const bw = rand(18, 25), bd = rand(18, 25);
+        makeBuilding(bx, bz, bw, bd, rand(6, 15));
+        blockMainHalf[bx + ',' + bz] = Math.max(bw, bd) / 2;
+      }
+      if (Math.random() < 0.8) makeTree(bx - 15.2, bz + rand(-13, 13), rand(0.8, 1.2));
+      if (Math.random() < 0.8) makeTree(bx + 15.2, bz + rand(-13, 13), rand(0.8, 1.2));
+      if (Math.random() < 0.5) makeTree(bx + rand(-13, 13), bz + 15.2, rand(0.8, 1.2));
+    } else if (Math.random() < 0.6) {
+      // midtown: two smaller buildings
       makeBuilding(bx - 8.2, bz + rand(-1.5, 1.5), rand(12, 14), rand(16, 22), rand(8, 20));
       makeBuilding(bx + 8.2, bz + rand(-1.5, 1.5), rand(12, 14), rand(16, 22), rand(8, 24));
       blockMainHalf[bx + ',' + bz] = 99;
@@ -697,10 +837,10 @@ const clouds = [];
       if (Math.random() < 0.4) makeTree(bx + 15.2, bz + rand(-13, 13), rand(0.7, 1));
     }
   }
-  // guarantee the skyline: top up to 42+ buildings with corner annexes
-  while (buildingsMade < 42) {
+  // guarantee the skyline: top up to 108+ buildings with corner annexes
+  while (buildingsMade < 108) {
     const eligible = BLOCK_CENTERS.flatMap(bx => BLOCK_CENTERS.map(bz => [bx, bz]))
-      .filter(([bx, bz]) => !(bx === PARK.x && bz === PARK.z) && (blockMainHalf[bx + ',' + bz] || 99) <= 10.5);
+      .filter(([bx, bz]) => !(bx === PARK.x && bz === PARK.z) && !(bx === PLAZA.x && bz === PLAZA.z) && !(bx === DOME.x && bz === DOME.z) && (blockMainHalf[bx + ',' + bz] || 99) <= 10.5);
     if (!eligible.length) break;
     const [bx, bz] = eligible[Math.floor(Math.random() * eligible.length)];
     blockMainHalf[bx + ',' + bz] = 99;
@@ -713,7 +853,7 @@ const clouds = [];
     if ((i * 7 + j) % 3 === 0) makeStreetlight(STREETS[i] - 8.2, STREETS[j] - 8.2);
   }
   // a few clouds
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < 9; i++) {
     const cl = new THREE.Group();
     const cm = new THREE.MeshLambertMaterial({ color: 0xffffff });
     for (let k = 0; k < 3; k++) {
@@ -721,13 +861,12 @@ const clouds = [];
       b.position.set(k * 4.5 - 4.5, rand(-0.3, 0.3), rand(-1, 1));
       cl.add(b);
     }
-    cl.position.set(rand(-220, 220), rand(38, 55), rand(-220, 220));
+    cl.position.set(rand(-320, 320), rand(38, 55), rand(-320, 320));
     cl.userData.drift = rand(0.4, 1.1);
     scene.add(cl);
     clouds.push(cl);
   }
 })();
-
 /* ============================ dino builder ============================ */
 function makeDino(color, bellyColor) {
   const grp = new THREE.Group();
@@ -875,7 +1014,8 @@ function makeCarMesh(color, isCop) {
 /* ============================ entities ============================ */
 const player = {
   x: PARK.x, z: PARK.z + 10, heading: Math.PI, speed: 0,
-  walkPh: 0, amp: 0, mode: 'foot', car: null, mesh: null, blob: null, chompT: 0
+  walkPh: 0, amp: 0, mode: 'foot', car: null, mesh: null, blob: null, chompT: 0,
+  vy: 0, jumpY: 0, grounded: true
 };
 player.mesh = makeDino(0x58b368, 0xf2e3b3);
 player.mesh.scale.setScalar(1.15);
@@ -883,11 +1023,13 @@ scene.add(player.mesh);
 player.blob = blobShadow(1.5);
 scene.add(player.blob);
 
-const CAR_COLORS = [0xe74c3c, 0x3498db, 0xf5c542, 0x9b59b6, 0xe67e22, 0x2ecc71];
+const CAR_COLORS = [0xe74c3c, 0x3498db, 0xf5c542, 0x9b59b6, 0xe67e22, 0x2ecc71, 0xec87bf, 0x16a085, 0xdfe6e9];
 const carSpots = [
   { x: -10, z: -44.5, h: Math.PI / 2 }, { x: 3.5, z: 30, h: Math.PI },
   { x: -52, z: 3.5, h: Math.PI / 2 }, { x: 52, z: -3.5, h: -Math.PI / 2 },
-  { x: -100, z: 44.5, h: Math.PI / 2 }, { x: 100, z: -96 + 3.5, h: -Math.PI / 2 }
+  { x: -100, z: 44.5, h: Math.PI / 2 }, { x: 100, z: -96 + 3.5, h: -Math.PI / 2 },
+  { x: 148, z: 3.5, h: Math.PI / 2 }, { x: -195.5, z: 100, h: 0 },
+  { x: 100, z: 195.5, h: -Math.PI / 2 }
 ];
 const cars = carSpots.map((s, i) => {
   const mesh = makeCarMesh(CAR_COLORS[i % CAR_COLORS.length], false);
@@ -900,9 +1042,9 @@ const cars = carSpots.map((s, i) => {
   return { mesh: mesh, blob: blob, x: s.x, z: s.z, heading: s.h, speed: 0, steer: 0, parked: true, color: CAR_COLORS[i % CAR_COLORS.length] };
 });
 
-const PED_COLORS = [0xe67e22, 0x3498db, 0xe91e63, 0x9b59b6, 0x1abc9c, 0xf39c12, 0xec87bf, 0x7ed321];
+const PED_COLORS = [0xe67e22, 0x3498db, 0xe91e63, 0x9b59b6, 0x1abc9c, 0xf39c12, 0xec87bf, 0x7ed321, 0x00bcd4, 0xff7043, 0xab47bc, 0x26a69a];
 const peds = [];
-for (let i = 0; i < 8; i++) {
+for (let i = 0; i < 12; i++) {
   const bx = BLOCK_CENTERS[i % BLOCK_CENTERS.length];
   const bz = BLOCK_CENTERS[(i * 2 + 1) % BLOCK_CENTERS.length];
   const scale = rand(0.72, 1.05);
@@ -940,9 +1082,9 @@ const cops = [cop, cop2];
    solid like every other vehicle — trade paint with one and it's a
    fender bender. No physics overhaul: they steer by waypoint, exactly
    the trick the cop cars use. */
-const TRAFFIC_COUNT = 7;
+const TRAFFIC_COUNT = 10;
 const LANE_OFF = 2.6;                 // right-hand lane offset from street center
-const TRAFFIC_COLORS = [0x95a5a6, 0x34495e, 0x16a085, 0x8e6cc8, 0xd4ac0d, 0xba4a00, 0x5d6d7e];
+const TRAFFIC_COLORS = [0x95a5a6, 0x34495e, 0x16a085, 0x8e6cc8, 0xd4ac0d, 0xba4a00, 0x5d6d7e, 0x78909c, 0xa1887f, 0x4db6ac];
 const traffic = [];
 
 function streetBeyond(coord, dir) {
@@ -1007,7 +1149,8 @@ for (let i = 0; i < TRAFFIC_COUNT; i++) {
   const t = {
     mesh: mesh, blob: blob, x: 0, z: 0, heading: 0, speed: 0, steer: 0,
     parked: false, isTraffic: true, cruise: rand(9.5, 13),
-    ix: 0, iz: 0, tx: 0, tz: 0, stuckT: 0, color: TRAFFIC_COLORS[i % TRAFFIC_COLORS.length]
+    ix: 0, iz: 0, tx: 0, tz: 0, stuckT: 0, panicT: 0, panicH: 0, honked: false,
+    color: TRAFFIC_COLORS[i % TRAFFIC_COLORS.length]
   };
   trafficSpawn(t, true);
   t.mesh.position.set(t.x, 0, t.z);
@@ -1032,9 +1175,50 @@ function trafficBlocked(t) {
   if (player.mode === 'foot' && check(player.x, player.z, 6.5)) return true;
   return false;
 }
+function trafficResync(t) {
+  // re-enter the grid cleanly from wherever the car currently sits:
+  // snap to a compass heading and aim at the next intersection along it
+  const dirs = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
+  let best = dirs[0], bd = Infinity;
+  for (const d of dirs) {
+    let diff = Math.abs(((t.heading - d) % TAU + TAU) % TAU);
+    if (diff > Math.PI) diff = TAU - diff;
+    if (diff < bd) { bd = diff; best = d; }
+  }
+  t.heading = best;
+  const sx = STREETS.reduce((a, b) => Math.abs(b - t.x) < Math.abs(a - t.x) ? b : a);
+  const sz = STREETS.reduce((a, b) => Math.abs(b - t.z) < Math.abs(a - t.z) ? b : a);
+  let at = nextIntersection(sx, sz, t.heading);
+  if (!at) { t.heading += Math.PI; at = nextIntersection(sx, sz, t.heading); }
+  if (!at) { trafficSpawn(t, true); return; }
+  t.ix = at.x; t.iz = at.z;
+  const tgt = laneTarget(at.x, at.z, t.heading);
+  t.tx = tgt.x; t.tz = tgt.z;
+}
 function updateTraffic(dt) {
   for (const t of traffic) {
     const blocked = trafficBlocked(t);
+    if (t.panicT > 0) {
+      // SCARED: a dino just roared. Swerve away, floor it, honk —
+      // unless something is right in front of the bumper.
+      t.panicT -= dt;
+      if (!t.honked) {
+        t.honked = true;
+        if (Math.hypot(t.x - player.x, t.z - player.z) < 45) AU.honk();
+      }
+      const pTarget = blocked ? 0 : 17;
+      t.speed = lerp(t.speed, pTarget, Math.min(1, dt * (t.speed < pTarget ? 3 : 3.4)));
+      if (t.speed > 0.1) {
+        t.heading = angLerp(t.heading, t.panicH, Math.min(1, dt * 3.4));
+        t.x += Math.sin(t.heading) * t.speed * dt;
+        t.z += Math.cos(t.heading) * t.speed * dt;
+        const cc = { x: t.x, z: t.z };
+        collideCircle(cc, 1.6);
+        collideVehicles(cc, VEH_R, t);
+        t.x = cc.x; t.z = cc.z;
+      }
+      if (t.panicT <= 0) trafficResync(t);
+    } else {
     const targetSpeed = blocked ? 0 : t.cruise;
     t.speed = lerp(t.speed, targetSpeed, Math.min(1, dt * (t.speed < targetSpeed ? 0.8 : 2.4)));
     if (t.speed > 0.1) {
@@ -1048,9 +1232,10 @@ function updateTraffic(dt) {
       t.x = cc.x; t.z = cc.z;
       if (Math.hypot(t.tx - t.x, t.tz - t.z) < 5.5) trafficPickNext(t);
     }
+    }
     // safety valve: shoved off the grid or wedged for a while → the
     // commuter gives up and re-enters across town
-    if (!blocked && t.speed < 0.5) t.stuckT += dt; else t.stuckT = 0;
+    if (t.panicT <= 0 && !blocked && t.speed < 0.5) t.stuckT += dt; else t.stuckT = 0;
     if (t.stuckT > 4 || Math.abs(t.x) > CITY_LIM + 12 || Math.abs(t.z) > CITY_LIM + 12) trafficSpawn(t, true);
     const gy = groundHeight(t.x, t.z);
     t.mesh.position.set(t.x, gy, t.z);
@@ -1342,6 +1527,8 @@ function exitCar() {
 }
 $('btnDrive').addEventListener('click', () => toggleCar());
 $('btnBite').addEventListener('click', () => tryBite());
+$('btnJump').addEventListener('click', () => tryJump());
+$('btnRoar').addEventListener('click', () => tryRoar());
 
 /* ============================ wanted / cops ============================ */
 function copActivate(c, side) {
@@ -1406,6 +1593,7 @@ function applyBustedRestart() {
   player.x = PARK.x; player.z = PARK.z + 10;
   player.heading = Math.PI;
   player.speed = 0;
+  player.vy = 0; player.jumpY = 0; player.grounded = true;
   player.mesh.visible = true;
   player.blob.visible = true;
   chaos = 0;
@@ -1462,7 +1650,7 @@ function updateCop(c, dt) {
     showToast('👮 COP BUMP!');
   }
   // busted check: cop close + player basically stopped
-  const pSpeed = player.mode === 'drive' ? Math.abs(player.car.speed) : (player.moving ? 6 : 0);
+  const pSpeed = player.mode === 'drive' ? Math.abs(player.car.speed) : ((player.moving || !player.grounded) ? 6 : 0);
   if (!c.leaving && dist < 4.4 && pSpeed < 1.6) {
     c.bustMeter += dt;
     if (c.bustMeter > 1.5) { triggerBusted(); return; }
@@ -1596,6 +1784,20 @@ function updateFloaters() {
   }
 }
 
+/* ============================ jump ============================ */
+/* Space, on foot: a proper hop. Real gravity, full air control, and
+   if you time it right you can clear a car — vehicle collision lets
+   go while you are high enough. Buildings, tragically, remain
+   taller than you. */
+const JUMP_V = 8.4, GRAV = 23;
+function tryJump() {
+  if (!started || runOver) return;
+  if (player.mode !== 'foot' || !player.grounded) return;
+  player.vy = JUMP_V;
+  player.grounded = false;
+  AU.boing();
+}
+
 /* --- eating --- */
 function eatPed(p, byPlayer) {
   if (p.state === 'eaten') return;
@@ -1627,6 +1829,57 @@ function tryBite() {
     bd = d; best = p;
   }
   if (best) eatPed(best, true);
+}
+
+/* ============================ roar (traffic scare) ============================ */
+/* R: the loudest thing in Dyno City. Every driver inside the radius
+   panics — swerves away, floors it, honks — and every pedestrian
+   bolts. Panicked drivers pay CHAOS plus a little heat: the cops do
+   not approve of recreational roaring. Works on foot and from the
+   driver's seat (out the window, obviously). */
+const ROAR_RADIUS = 17;
+const ROAR_CD = 1.6;
+let roarCdUntil = -1;
+const roarRingMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
+const roarRing = new THREE.Mesh(new THREE.RingGeometry(0.94, 1.0, 40), roarRingMat);
+roarRing.rotation.x = -Math.PI / 2;
+roarRing.visible = false;
+scene.add(roarRing);
+let roarRingT = 99;
+function tryRoar() {
+  if (!started || runOver) return;
+  if (elapsed < roarCdUntil) return;
+  roarCdUntil = elapsed + ROAR_CD;
+  const px = player.mode === 'drive' ? player.car.x : player.x;
+  const pz = player.mode === 'drive' ? player.car.z : player.z;
+  AU.roar();
+  spawnFloater(px, groundHeight(px, pz) + 3.4, pz, 'ROAR!');
+  roarRing.position.set(px, groundHeight(px, pz) + 0.3, pz);
+  roarRingT = 0;
+  roarRing.visible = true;
+  let scared = 0;
+  for (const t of traffic) {
+    if (Math.hypot(t.x - px, t.z - pz) > ROAR_RADIUS) continue;
+    t.panicT = rand(1.8, 2.6);
+    t.panicH = Math.atan2(t.x - px, t.z - pz) + rand(-0.35, 0.35);
+    t.honked = false;
+    scared++;
+  }
+  for (const p of peds) {
+    if (p.state !== 'walk') continue;
+    if (Math.hypot(p.x - px, p.z - pz) <= ROAR_RADIUS) { p.state = 'flee'; p.fleeT = rand(1.4, 2.1); }
+  }
+  if (scared > 0) {
+    addChaos(10 * scared, '🦖 ROAR!');
+    addHeat(Math.min(1.5, 0.5 * scared));
+  }
+}
+function updateRoarRing(dt) {
+  if (roarRingT > 0.55) { roarRing.visible = false; return; }
+  roarRingT += dt;
+  const k = clamp(roarRingT / 0.55, 0, 1);
+  roarRing.scale.setScalar(1 + k * ROAR_RADIUS);
+  roarRingMat.opacity = 0.55 * (1 - k);
 }
 
 /* --- ambient biting: every few seconds, if two peds are close, one might
@@ -1813,15 +2066,21 @@ function updatePlayer(dt) {
     player.heading = angLerp(player.heading, Math.atan2(wx, wz), dt * 12);
     player.walkPh += dt * (hustle ? 13 : 10) * iv.len;
   }
+  if (!player.grounded) {
+    player.vy -= GRAV * dt;
+    player.jumpY += player.vy * dt;
+    if (player.jumpY <= 0) { player.jumpY = 0; player.vy = 0; player.grounded = true; }
+  }
   const pc = { x: player.x, z: player.z };
   collideCircle(pc, 0.85);
-  collideVehicles(pc, 0.85, null);   // cars are solid on foot too
+  if (player.jumpY < 1.0) collideVehicles(pc, 0.85, null);   // cars are solid on foot too — unless you are over one
   player.x = pc.x; player.z = pc.z;
   player.amp = lerp(player.amp, player.moving ? 1 : 0, Math.min(1, dt * 10));
   animateDino(player.mesh, player.walkPh, player.amp);
   updateChomp(player, dt);
   const gy = groundHeight(player.x, player.z);
-  player.mesh.position.set(player.x, gy + Math.abs(Math.sin(player.walkPh)) * 0.08 * player.amp, player.z);
+  player.mesh.position.set(player.x, gy + player.jumpY + Math.abs(Math.sin(player.walkPh)) * 0.08 * player.amp, player.z);
+  player.mesh.userData.parts.rig.rotation.x = player.grounded ? 0 : clamp(-player.vy * 0.02, -0.28, 0.24);
   player.mesh.rotation.y = player.heading;
   player.mesh.userData.parts.rig.position.y = Math.sin(elapsed * 2.2) * 0.02;
   player.blob.position.set(player.x, gy + 0.06, player.z);
@@ -1969,6 +2228,8 @@ function updateTouchUI() {
   $('btnDrive').style.display = driving || nearestCar() ? 'flex' : 'none';
   $('btnDrive').textContent = driving ? 'EXIT' : 'DRIVE';
   $('btnBite').style.display = driving ? 'none' : 'flex';
+  $('btnJump').style.display = driving ? 'none' : 'flex';
+  $('btnRoar').style.display = 'flex';
   $('pedals').style.display = driving ? 'flex' : 'none';
   $('steerBtns').style.display = driving ? 'flex' : 'none';
   $('joyZone').style.display = driving ? 'none' : 'block';
@@ -2057,13 +2318,15 @@ function animate() {
       updateCops(dt);
       updateAmbientBites(dt);
       updatePuffs(dt);
+      updateRoarRing(dt);
       updateFloaters();
       updateCamera(dt);
       updateHUD();
       for (const cl of clouds) {
         cl.position.x += cl.userData.drift * dt;
-        if (cl.position.x > 260) cl.position.x = -260;
+        if (cl.position.x > 340) cl.position.x = -340;
       }
+      if (statue) statue.rotation.y += dt * 0.15;
     }
   } else {
     // idle menu orbit around the park
@@ -2120,6 +2383,8 @@ window.__DTA = {
   startDelivery() { deliveryOfferCd = 0; if (!delivery) startPickup(); return delivery; },
   start: startGame, toggleCar: toggleCar,
   bite: tryBite, forceAmbientBite: forceAmbientBite,
+  jump: tryJump, roar: tryRoar,
+  streets: STREETS, cityLim: CITY_LIM,
   get started() { return started; },
   get chaos() { return chaos; },
   get heat() { return heat; },
